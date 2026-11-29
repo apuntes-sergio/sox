@@ -1,0 +1,14 @@
+# Configuración de las presentaciones (mkslides)
+index:
+  title: Presentaciones
+slides:
+  theme: white            # 'white' se lee mejor en proyector; 'black' como en SIN
+  highlight_theme: monokai
+  separator_notes: "^Note:"
+revealjs:
+  transition: slide
+  slideNumber: "c/t"
+  center: true
+  hash: true
+  width: 1280
+  height: 800

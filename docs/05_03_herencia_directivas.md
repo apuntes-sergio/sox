@@ -22,15 +22,16 @@ Las directivas de grupo siguen un modelo de **herencia jerárquica**, donde las 
 
 Existen mecanismos para alterar el comportamiento por defecto:
 
-### 1. Exiigido (Enforced) - "Esta GPO no se puede sobrescribir"
+### 1. Exigido (Enforced) - "Esta GPO no se puede sobrescribir"
 
 Cuando se marca una GPO como **"Exigido"**, sus configuraciones **no pueden ser sobrescritas** por GPO de niveles inferiores, independientemente de la jerarquía.
 
 **Uso de Exigido**
 
-* La GPO marcada como `Exiigido` se aplica con **prioridad absoluta**
-* Se **reaplica al final** del procesamiento, sobrescribiendo cualquier configuración conflictiva
+* La GPO marcada como `Exigido` gana a cualquier GPO no exigida de los niveles inferiores
+* Las GPO exigidas se procesan **al final**, por lo que sobrescriben cualquier configuración conflictiva
 * **Ignora** el Bloquear Herencia de OUs inferiores
+* Si hay **varias GPO exigidas** en conflicto, **gana la del nivel superior** (una exigida en el dominio gana a una exigida en una OU). Es al revés que en la herencia normal: así el nivel superior siempre tiene la última palabra.
 
 !!!example "**Ejemplo práctico:**"
 
@@ -59,10 +60,10 @@ Cuando se marca una GPO como **"Exigido"**, sus configuraciones **no pueden ser 
     * Restricciones de instalación de software no autorizado
     * Configuraciones de auditoría de seguridad
 
-**Cómo activar `Exiigido`:**
+**Cómo activar `Exigido`:**
 
 1. En GPMC, navegar hasta la **ubicación donde está vinculada la GPO**
-2. Hacer clic derecho sobre el **vínculo de la GPO** (no sobre la GPO en Group Policy Objects)
+2. Hacer clic derecho sobre el **vínculo de la GPO** (no sobre la GPO en "Objetos de directiva de grupo")
 3. Seleccionar **"Exigido"** (aparecerá una marca ✓)
 4. El vínculo mostrará un **icono de candado** 🔒
 
@@ -75,12 +76,13 @@ Cuando se marca una GPO como **"Exigido"**, sus configuraciones **no pueden ser 
 
 ### 2. Bloqueo de herencia (Block Inheritance) 
 
-Se puede aplicar **Bloquear Herencia** a una OU para **impedir** que reciba GPO vinculadas a niveles superiores (dominio, sitio, OUs padres), es como dedir **"No quiero heredar GPO superiores"**. Sin embargo, las GPO marcadas como "Enforced" **ignoran** este bloqueo.
+Se puede aplicar **Bloquear Herencia** a una OU para **impedir** que reciba GPO vinculadas a niveles superiores (dominio, sitio, OUs padres), es como decir **"No quiero heredar GPO superiores"**. Sin embargo, las GPO marcadas como "Exigido" **ignoran** este bloqueo.
 
 **¿Qué hace Bloquear Herencia?**
 
-* Bloquea **todas** las GPO vinculadas a niveles superiores
-* Solo se aplican las GPO vinculadas directamente a esa OU (y a sus sub-OU)
+* Bloquea **todas** las GPO vinculadas a niveles superiores (sitio, dominio y OU padres)
+* **No** bloquea las GPO vinculadas a la propia OU ni a sus sub-OU
+* **No** bloquea la directiva **local** del equipo
 * Las GPO con **Exigido** ignoran este bloqueo y se aplican igualmente
 
 !!! example "**Ejemplo práctico:**"
@@ -149,35 +151,40 @@ EXIGIDO > Bloquear Herencia
 ```
 
 !!! info "Jerarquía de prioridad completa"
-    1. **GPO con Exigido** (máxima prioridad, aplicación obligatoria)
+    1. **GPO con Exigido** (máxima prioridad; entre varias exigidas, gana la de nivel superior)
     2. **GPO de OU más específica** (más cercana al objeto)
     3. **GPO de OU padre**
     4. **GPO de dominio**
     5. **GPO de sitio**
     6. **GPO local** (menor prioridad)
     
-    El Bloquear Herencia bloquea del punto 2 al 6, pero **NO** bloquea GPO con Exigido.
+    Un **Bloquear Herencia** en una OU bloquea las GPO **heredadas** (puntos 3, 4 y 5, siempre que no estén exigidas). **No** bloquea las GPO vinculadas a esa misma OU (punto 2), ni las exigidas (punto 1), ni la directiva local (punto 6).
 
 
-## Visualización de la herencia: Group Policy Inheritance
+## Visualización de la herencia: pestaña "Herencia de directivas de grupo"
 
 Para verificar exactamente qué GPO se aplican a una OU y en qué orden:
 
 1. En GPMC, seleccionar la **OU** deseada
-2. En el panel derecho, ir a la pestaña **"Group Policy Inheritance"**
+2. En el panel derecho, ir a la pestaña **"Herencia de directivas de grupo"** (*Group Policy Inheritance*)
 3. Ver la lista ordenada que muestra:
-   - **Precedence**: Número de prioridad (1 = máxima prioridad)
-   - **GPO**: Nombre de la directiva
-   - **Location**: Dónde está vinculada (dominio, OU padre, OU actual)
-   - **Exigido**: Si la GPO tiene EXIGIDO activado
-   - **Link Enabled**: Si el vínculo está activo
-   - **Path**: Ruta completa donde está vinculada
+    - **Prioridad** (*Precedence*): 1 = máxima prioridad
+    - **GPO**: nombre de la directiva
+    - **Ubicación** (*Location*): dónde está vinculada (dominio, OU padre, OU actual)
+    - Si el vínculo es **Exigido**, si está **habilitado** y el estado de la GPO
 
 **Interpretación:**
 
-* **Precedence 1** = se aplica al final, tiene máxima prioridad
-* Las GPO con **"Yes"** en Exigido aparecen primero en la lista
-* Si hay Bloquear Herencia, solo aparecen GPO Exigido y locales de la OU
+* **Prioridad 1** = se aplica la última y gana en caso de conflicto
+* Las GPO **exigidas** aparecen siempre al principio de la lista
+* Si la OU tiene Bloquear Herencia, solo aparecen las GPO vinculadas a la propia OU y las GPO exigidas de niveles superiores
+
+!!! info "Desde PowerShell"
+    ```powershell
+    Get-GPInheritance -Target "OU=Ventas,DC=empresa,DC=local"
+    Set-GPInheritance -Target "OU=Desarrollo,DC=empresa,DC=local" -IsBlocked Yes
+    Set-GPLink -Name "SEC-Antivirus" -Target "DC=empresa,DC=local" -Enforced Yes
+    ```
 
 <figure markdown="span" align="center">
   ![](./imgs/directivas/gpo_herencia_demo.png){ width="80%" }
@@ -272,29 +279,55 @@ Cuando dos o más directivas configuran el mismo parámetro con valores diferent
 
 | Situación | Resultado |
 |-----------|-----------|
-| Configuración de equipo vs Configuración de usuario | **Equipo prevalece** (por defecto) |
 | GPO de dominio vs GPO de OU | **OU prevalece** |
 | GPO con Exigido vs GPO normal | **Exigido prevalece** |
-| Varias GPO en misma OU | **Link Order menor prevalece** |
+| Varias GPO en misma OU | **Orden de vínculo** (*Link Order*) **menor prevalece** (1 gana) |
+
+!!! note "¿Y si chocan configuración de equipo y de usuario?"
+    En general no pueden chocar, porque configuran cosas distintas. Solo unas pocas directivas existen en ambas ramas (*Configuración del equipo* y *Configuración de usuario*); en ese caso la ayuda de la propia directiva indica cuál prevalece, que suele ser la de equipo. Si necesitas que la configuración de usuario dependa **del equipo** en el que se inicia sesión (aulas, salas de reuniones...), usa el **procesamiento de bucle invertido** (ver más abajo).
 
 !!! tip "Buena práctica"
     Documenta siempre las directivas aplicadas y su propósito. Utiliza nombres descriptivos para las GPO que indiquen claramente su función.
 
 
-## Herramienta de visualización: Group Policy Inheritance
+## Procesamiento de bucle invertido (*loopback*)
 
-Para ver exactamente qué GPO se aplican a una OU específica:
+Normalmente, la **configuración de usuario** que recibe una persona depende de **la OU donde está su cuenta de usuario**, y la **configuración de equipo** depende de **la OU donde está el equipo**. Esto no sirve cuando queremos que el entorno de usuario dependa **del equipo** en el que se inicia sesión. Por ejemplo:
 
-1. En GPMC, seleccionar la **OU**
-2. Ir a la pestaña **"Group Policy Inheritance"** en el panel derecho
-3. Ver lista ordenada de GPO que se aplican, indicando:
-   - **Precedence** (orden de prioridad, 1 = máxima)
-   - **GPO Name** (nombre de la GPO)
-   - **Location** (dónde está vinculada)
-   - Si tiene **Exigido** o está **bloqueada**
+* Equipos de un **aula** o de una **biblioteca**: cualquier usuario que inicie sesión debe tener el escritorio bloqueado.
+* **Servidores** o servidores de Escritorio remoto: los usuarios no deben recibir su configuración habitual.
+* **Quioscos** o equipos de recepción.
 
+El **procesamiento de bucle invertido** hace que el equipo aplique también la **configuración de usuario de las GPO vinculadas a la OU del equipo**.
 
 <figure markdown="span" align="center">
-    ![](./imgs/directivas/administrador_directivas_grupo_prioridades.png){ width="90%" }
-    <figcaption>Administrador directivas de grupo. Vista prioridades aplicación.</figcaption>
+  ![](./imgs/directivas/loopback.svg){ width="85%" }
+  <figcaption>Procesamiento normal frente a bucle invertido en modo Combinar y Reemplazar.</figcaption>
 </figure>
+
+**Modos:**
+
+| Modo | Configuración de usuario que se aplica |
+|------|-----------------------------------------|
+| **Combinar** (*Merge*) | Primero la de las GPO de la OU **del usuario** y después la de las GPO de la OU **del equipo**. En caso de conflicto **gana la del equipo**. |
+| **Reemplazar** (*Replace*) | **Solo** la de las GPO de la OU **del equipo**. Se ignoran las GPO de usuario de la OU del usuario. |
+
+**Cómo activarlo:**
+
+1. Crear (o editar) una GPO **vinculada a la OU de los equipos** (por ejemplo, `OU=Aula1`)
+2. Ir a:
+    ```
+    Configuración del equipo
+    └── Directivas
+        └── Plantillas administrativas
+            └── Sistema
+                └── Directiva de grupo
+                    └── Configurar el modo de procesamiento de bucle invertido de la directiva de grupo de usuarios
+    ```
+3. **Habilitar** y elegir el modo **Combinar** o **Reemplazar**
+4. En esa misma GPO (o en otra vinculada a la misma OU de equipos), configurar en **Configuración de usuario** lo que queramos aplicar a quien inicie sesión en esos equipos
+
+!!! warning "Errores habituales con loopback"
+    * La directiva de loopback es de **equipo**: debe aplicarse al **equipo** (GPO vinculada a la OU de equipos), no a la de usuarios.
+    * Si se usa **filtrado de seguridad**, las GPO con configuración de usuario deben dar **Lectura** y **Aplicar directiva de grupo** a los **usuarios** que inician sesión (o dejar "Usuarios autentificados").
+    * Con **Reemplazar**, el usuario pierde también sus GPO habituales (unidades de red, redirección...). Si las necesita, usa **Combinar**.

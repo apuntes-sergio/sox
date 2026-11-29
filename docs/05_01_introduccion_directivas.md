@@ -51,9 +51,22 @@ Las **Directivas de Grupo** (*Group Policy Objects* o ***GPO***) son una caracte
 
 Las directivas de grupo se dividen en dos categorías principales:
 
-1. **Configuración del equipo**: Afecta a los ordenadores independientemente del usuario que inicie sesión. Se aplica durante el arranque del sistema.
+1. **Configuración del equipo**: Afecta a los ordenadores independientemente del usuario que inicie sesión. Se aplica al **arrancar** el equipo.
 
-2. **Configuración de usuario**: Afecta a usuarios específicos independientemente del equipo donde inicien sesión. Se aplica durante el inicio de sesión.
+2. **Configuración de usuario**: Afecta a usuarios específicos independientemente del equipo donde inicien sesión. Se aplica al **iniciar sesión**.
+
+### ¿Cuándo se aplican las directivas?
+
+Además del arranque y del inicio de sesión, las directivas **se vuelven a comprobar periódicamente en segundo plano**:
+
+* **Equipos cliente y servidores miembro**: cada **90 minutos**, con una variación aleatoria de hasta **30 minutos** (para no saturar los DC).
+* **Controladores de dominio**: cada **5 minutos**.
+* **Manualmente**: con el comando `gpupdate /force` (ver *Verificación y resolución de problemas*).
+
+!!! warning "Algunas directivas solo se aplican al arrancar o al iniciar sesión"
+    La **instalación de software** y la **redirección de carpetas** solo se procesan en *primer plano*, es decir, al arrancar el equipo o al iniciar sesión, nunca en la actualización en segundo plano. Además, Windows inicia sesión por defecto sin esperar a la red (*inicio de sesión rápido*), por lo que a veces hacen falta **dos reinicios o dos inicios de sesión** para que se apliquen. Se puede evitar con la directiva:
+
+    `Configuración del equipo → Directivas → Plantillas administrativas → Sistema → Inicio de sesión → Esperar siempre a la red al iniciar el equipo y al iniciar sesión`
 
 ## Estructura y jerarquía de las GPO
 
@@ -83,19 +96,15 @@ Las directivas de grupo se aplican siguiendo una jerarquía específica conocida
 
 Cada directiva de grupo está compuesta por varios elementos:
 
-#### Contenedor de GPO
+Cada GPO se identifica por un **GUID** (identificador único global) y se guarda en **dos lugares** a la vez:
 
-Almacenado en Active Directory, contiene:
+* **Contenedor de directiva de grupo (GPC, *Group Policy Container*)**: objeto almacenado **en Active Directory**. Contiene el nombre, el GUID, el número de versión, el estado y los permisos de la GPO. Se replica con el resto de Active Directory.
+* **Plantilla de directiva de grupo (GPT, *Group Policy Template*)**: carpeta almacenada en **`SYSVOL`** en cada controlador de dominio. Contiene la configuración en sí (ficheros `Registry.pol`, plantillas de seguridad, scripts, etc.). Se replica entre los DC mediante **DFSR**.
 
-* **Nombre y propiedades** de la directiva
-* **GUID** (Identificador único global)
-* **Información de versión**
-* **Enlaces** a ubicaciones del dominio
+Los **vínculos** no forman parte de la GPO: se guardan en el dominio, sitio u OU al que está vinculada (atributo `gPLink`). Por eso una misma GPO puede estar vinculada en varios sitios.
 
-#### Plantilla de GPO (GPC y GPT)
-
-* **GPC (Group Policy Container)**: Información almacenada en Active Directory con propiedades y configuración de la GPO.
-* **GPT (Group Policy Template)**: Archivos almacenados en `SYSVOL` que contienen la configuración detallada de las políticas.
+!!! tip "Si GPC y GPT no coinciden"
+    Si la versión del GPC y la del GPT no coinciden en un DC (por ejemplo, porque SYSVOL aún no se ha replicado), los clientes pueden recibir una configuración antigua. La herramienta **"Estado"** de GPMC (pestaña *Estado* al seleccionar el dominio) permite comprobar la replicación de las GPO entre controladores.
 
 !!! info "Ubicación en SYSVOL"
     Los archivos GPT se encuentran en: `\\dominio\SYSVOL\dominio\Policies\{GUID}`
