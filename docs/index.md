@@ -5,9 +5,9 @@ description: Introducción a los Sistemas Operativos en Red
 
 Apuntes del módulo de **SOX** (Sistemes Operatius en Xarxa) para el ciclo formativo de grado medio de **SMX** (Sistemes Microinformàtics en Xarxa)
 
-<!-- <figure markdown="span" align="center">
-  ![Image title](./imgs/LogoSGE.png){ width="25%"  }
-</figure> -->
+<figure markdown="span" align="center">
+  ![Logo SOX](./imgs/logoSOX.png){ width="25%"  }
+</figure>
 
 En este espacio encontrarás los apuntes básicos sobre el módulo, que constará de los siguiente Bloques y Unidades Didácticas:
 

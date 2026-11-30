@@ -65,83 +65,82 @@ plugins:
 
 
 nav:
-  - Presentación: 
+  - Presentación:
     - index.md
 
   - UD01 Introducción a los Sistemas Operativos de Servidor:
-    - 01_01_introducción.md
-    - 01_02_arquitectura_cliente_servidor.md
-    - 01_03_funciones_SO.md
-    - 01_04_sistemas_operativos_servidor.md
-    - 01_05_recordatorio_red.md
+    - intro/01_01_introduccion.md
+    - intro/01_02_arquitectura_cliente_servidor.md
+    - intro/01_03_funciones_SO.md
+    - intro/01_04_sistemas_operativos_servidor.md
 
   - UD02 Instalación de sistemas operativos de servidor privativos:
-    - 02_01_instalacion_SO_introduccion.md
-    - 02_02_instalacion_windows_server.md
-    - 02_03_config_basica.md
-    - 02_04_documentar_instalacion.md
-    - 02_05_administrar_discos.md
-    - 02_06_dominio.md
-    - 02_07_practica_gns3_mikrotik.md
-
+    - ad/01_01_grupo_trabajo_dominio.md
+    - ad/01_02_instalacion_windows_server.md
+    - ad/01_03_configuracion_basica.md
+    - ad/01_04_servidor_router.md
+    - ad/01_05_discos.md
+    - ad/01_06_dominio.md
+    - ad/01_07_unir_cliente_dominio.md
+    - ad/01_08_documentar_instalacion.md
+    - ad/01_09_recordatorio_red.md
 
   - UD03 Administración de usuarios y grupos en Windows Server:
-    - 03_01_objetos_dominios.md
-    - 03_02_usuarios.md
-    - 03_03_grupos.md
-    - 03_04_equipos.md
-    - 03_05_unidades_organizativas.md
-    - 03_06_herramientas_administracion.md
-    - 03_07_perfiles_usuarios.md
+    - ad/02_01_objetos_dominios.md
+    - ad/02_02_usuarios.md
+    - ad/02_03_grupos.md
+    - ad/02_04_equipos.md
+    - ad/02_05_unidades_organizativas.md
+    - ad/02_06_herramientas_administracion.md
+    - ad/02_07_perfiles_usuarios.md
 
   - UD04 Gestión de recursos compartidos en Windows Server:
-    - 04_01_permisos_derechos.md
-    - 04_02_servidor_archivos.md
-    - 04_03_compartir_impresoras.md
+    - ad/03_01_permisos_derechos.md
+    - ad/03_02_servidor_archivos.md
+    - ad/03_03_compartir_impresoras.md
 
   - UD05 Directivas de grupo en Windows Server:
-    - 05_01_introduccion_directivas.md
-    - 05_02_creacion_directivas.md
-    - 05_03_herencia_directivas.md
-    - 05_04_configuacion_directivas_comunes.md
-    - 05_05_verificacion_problemas.md
+    - ad/04_01_introduccion_directivas.md
+    - ad/04_02_creacion_directivas.md
+    - ad/04_03_herencia_directivas.md
+    - ad/04_04_configuracion_directivas_comunes.md
+    - ad/04_05_verificacion_problemas.md
 
 #   - UD06 Configuración avanzada de Windows Server:
-#     - 06_01_configuraciones_adicionales.md
-#     - 06_02_carpetas_compartidas_ocultas.md
-#     - 06_03_cuotas_discos.md
-#     - 06_04_servidor_dhcp.md
-#     - 06_05_escritorio_remoto.md
-#     - 06_06_redes_virtuales_VPN.md
-#     - 06_07_rsat.md
-#     - 06_08_backups.md
-#     - 06_09_controlador_secundario.md
-#     - 06_10_supervision_monitorizacion.md 
-#     - 06_11_servicios.md
-#     - 06_12_actualizacion_despliegue.md
-# #    - 06_13_integracion_ubuntu_en_dominio.md
+#     - ad/05_01_configuraciones_adicionales.md
+#     - ad/05_02_carpetas_compartidas_ocultas.md
+#     - ad/05_03_cuotas_discos.md
+#     - ad/05_04_servidor_dhcp.md
+#     - ad/05_05_escritorio_remoto.md
+#     - ad/05_06_redes_virtuales_VPN.md
+#     - ad/05_07_rsat.md
+#     - ad/05_08_backups.md
+#     - ad/05_09_controlador_secundario.md
+#     - ad/05_10_supervision_monitorizacion.md
+#     - ad/05_11_servicios.md
+#     - ad/05_12_actualizacion_despliegue.md
 
-  # - UD07 Instalación de sistemas operativos libres:
-  #   - 07_01_introduccion.md
-  #   - 07_02_ubuntudesktop.md
-  #   - 07_03_ubuntudesktop_red.md
-  #   - 07_04_ubuntudesktop_varios.md
-  #   - 07_05_ubuntudesktop_ad.md
+#   - UD07 Instalación de sistemas operativos libres:
+#     - linux/01_01_introduccion.md
+#     - linux/01_02_ubuntudesktop.md
+#     - linux/01_03_ubuntudesktop_red.md
+#     - linux/01_04_ubuntudesktop_varios.md
+#     - linux/01_05_ubuntudesktop_ad.md
 
 #   - UD08 Linux Server e integración básica con Windows:
-#     - 08_01_instalacion_ubuntu_server.md
-#     - 08_02_configuracion_red_netplan.md
-#     - 08_03_gestion_almacenamiento_linux.md
-#     - 08_04_gestion_almacenamiento_lvm.md
-#     - 08_05_instalacion_configuracion_samba.md
-#     - 08_06_integracion_active_directory.md
-#     - 08_07_cron-rsync.md
-#     - 08_08_mantenimiento_logs.md
+#     - linux/02_01_instalacion_ubuntu_server.md
+#     - linux/02_02_configuracion_red_netplan.md
+#     - linux/02_03_gestion_almacenamiento_linux.md
+#     - linux/02_04_gestion_almacenamiento_lvm.md
+#     - linux/02_05_instalacion_configuracion_samba.md
+#     - linux/02_06_integracion_active_directory.md
+#     - linux/02_07_cron-rsync.md
+#     - linux/02_08_mantenimiento_logs.md
 
 #   - UD09 Script de administración en Linux:
-#     - 09_01_introduccion_scripts.md
-#     - 09_02_condicionales.md
-#     - 09_03_bucles.md
-#     - 09_04_backups_tar.md
-#     - 09_05_rsync_cron.md
-#     - 09_06_logs_grep.md
+#     - linux/03_01_introduccion_scripts.md
+#     - linux/03_02_condicionales.md
+#     - linux/03_03_bucles.md
+#     - linux/03_04_backups_tar.md
+#     - linux/03_05_rsync_cron.md
+#     - linux/03_06_logs_grep.md

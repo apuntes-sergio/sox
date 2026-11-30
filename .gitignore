@@ -23,4 +23,7 @@ Thumbs.db
 
 # Configuración local de IDEs / Editores
 .vscode/
-.idea/docs/presentaciones/
+.idea/
+
+# Presentaciones generadas por mkslides en CI
+docs/presentaciones/
