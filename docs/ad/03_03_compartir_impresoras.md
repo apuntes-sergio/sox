@@ -105,6 +105,9 @@ Por último, seleccionamos el **controlador de la impresora** desde la lista dis
 
 Una vez completado este proceso, la impresora quedará instalada en el servidor y lista para su configuración.
 
+!!! warning "Conectar la impresora en los clientes pide un administrador"
+    Desde 2021, tras la vulnerabilidad conocida como *PrintNightmare*, Windows **solo permite a un administrador instalar el controlador** de una impresora. Por eso, cuando un usuario normal se conecta por primera vez a una impresora compartida del servidor, Windows le pide credenciales de administrador. No es un error de permisos de la impresora: basta con que un administrador haga la primera conexión en ese equipo (después, el controlador ya está instalado), o desplegar la impresora mediante directivas de grupo.
+
 
 ### Configuración de la impresora
 
@@ -140,7 +143,7 @@ Por defecto, al instalar una impresora:
 
 - El grupo **Todos** tiene permiso para **Imprimir**.
 - El grupo **Creator/Owner** tiene permiso para **Administrar documentos**.
-- Los grupos **Operadores de impresión**, **Usuarios avanzados**, **Administradores** y **Operadores del servidor** tienen permiso para **Administrar impresoras**.
+- Los grupos **Operadores de impresión**, **Administradores** y **Operadores del servidor** tienen permiso para **Administrar impresoras**.
 
 Esta configuración puede ajustarse según las necesidades del entorno, permitiendo un control granular sobre quién puede imprimir, gestionar trabajos o modificar la configuración de la impresora.
 
@@ -160,7 +163,7 @@ El procedimiento para crear un grupo es el siguiente:
 1. Se instala la primera impresora como se ha explicado anteriormente.
 2. Se accede a las **Propiedades de la impresora** y se abre la pestaña **Puertos**.
 3. Se marcan todos los puertos a los que estén conectadas las impresoras físicas que forman parte de la reserva.
-4. Para poder seleccionar varios puertos, es necesario marcar la casilla **Habilitar la cola de la impresora** o utilizar el botón derecho del ratón sobre la lista de puertos.
+4. Para poder seleccionar varios puertos, es necesario marcar antes la casilla **Habilitar la agrupación de impresoras** (*printer pooling*).
 5. Si se trata de impresoras de red, se puede utilizar el botón **Agregar puerto** para añadir más direcciones IP.
 
 De este modo, la cola de impresión enviará los trabajos a cualquiera de las impresoras disponibles, lo que permite repartir la carga y mejorar el rendimiento en entornos con alta demanda.
@@ -178,7 +181,7 @@ Una vez enviado el trabajo, se abre la impresora correspondiente y se visualiza 
 Una opción más cómoda y estructurada consiste en crear varias **impresoras lógicas** que apunten a la misma impresora física, pero con distinta prioridad por defecto. El procedimiento es:
 
 - Instalar una nueva impresora en el **mismo puerto** que la impresora ya instalada.
-- Acceder a sus **Propiedades → Opciones avanzadas** y establecer una prioridad diferente.
+- Acceder a sus **Propiedades → Opciones avanzadas** y establecer una prioridad diferente: va de **1** (mínima, la predeterminada) a **99** (máxima).
 - Configurar los **permisos de impresión** para cada impresora lógica según los grupos de usuarios. Por ejemplo:
   - Un grupo de usuarios puede tener acceso solo a la impresora de baja prioridad.
   - Otro grupo puede acceder a la de alta prioridad.

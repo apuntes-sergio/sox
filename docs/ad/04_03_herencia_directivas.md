@@ -36,7 +36,7 @@ Cuando se marca una GPO como **"Exigido"**, sus configuraciones **no pueden ser 
 !!!example "**Ejemplo práctico:**"
 
     ```
-    Dominio: empresa.local
+    Dominio: empresa.lan
     ├── GPO-Dominio: "Fondo corporativo azul" ⚠️ EXIGIDO
     │
     └── OU: Marketing
@@ -88,7 +88,7 @@ Se puede aplicar **Bloquear Herencia** a una OU para **impedir** que reciba GPO 
 !!! example "**Ejemplo práctico:**"
 
     ```
-    Dominio: empresa.local
+    Dominio: empresa.lan
     ├── GPO-Dominio-A: "Configuración general"
     ├── GPO-Dominio-B: "Restricciones básicas"
     │
@@ -132,7 +132,7 @@ La solución es sencilla: **`EXIGIDO` SIEMPRE GANA**. Una GPO con `Exigido` se a
 !!!example "**Ejemplo del conflicto:**"
 
     ```
-    Dominio: empresa.local
+    Dominio: empresa.lan
     ├── GPO-Seguridad: "Antivirus corporativo" ⚠️ EXIGIDO
     │
     └── OU: Laboratorio 🛡️ BLOCK INHERITANCE
@@ -199,7 +199,7 @@ A continuación tenemos dos ejemplos de aplicación de directivas con herencias:
 !!!example "**Escenario 1 de ejemplo:**"
 
     ```
-    Dominio: empresa.local
+    Dominio: empresa.lan
     │
     ├── GPO-A: "Política antivirus" ⚠️ EXIGIDO
     ├── GPO-B: "Configuración escritorio corporativo"
@@ -239,7 +239,7 @@ A continuación tenemos dos ejemplos de aplicación de directivas con herencias:
 !!!example "Escenario 2 de ejemplo"
 
     ```
-    Dominio: empresa.local
+    Dominio: empresa.lan
     │
     ├── GPO-A: "Política antivirus" ⚠️ EXIGIDO
     ├── GPO-B: "Fondo corporativo"

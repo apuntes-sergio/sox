@@ -48,7 +48,7 @@ En entornos Windows con Active Directory, los perfiles de red permiten que los u
 
 Estas variantes permiten adaptar el comportamiento del perfil según el nivel de control que se desee aplicar sobre la experiencia del usuario.
 
-!!!note "perfil móvil"
+!!! note "perfil móvil"
 
     Aunque se distinguen tres tipos, en la práctica se suele usar el término “perfil móvil” para referirse a cualquiera de ellos.
 
@@ -67,9 +67,9 @@ El funcionamiento de los perfiles móviles se puede desglosar en comportamiento 
    En el siguiente inicio de sesión, ya sea en el mismo equipo o en otro distinto del dominio, el perfil se descargará desde el servidor con todos los cambios aplicados previamente.
 
 
-!!!Warming "perfil temporal"
+!!! warning "Perfil temporal"
   
-    Si el perfil no puede cargarse, porque esta mal configurad, problemas de permisos o de red, se genera un **perfil temporal**, que se elimina al cerrar sesión.
+    Si el perfil no puede cargarse, porque está mal configurado, por problemas de permisos o de red, se genera un **perfil temporal**, que se elimina al cerrar sesión.
 
 
 
@@ -82,7 +82,7 @@ A continuación se describe el procedimiento para configurar perfiles móviles e
 
 Primero se debe crear una carpeta donde vamos a guardar los perfiles de forma que se pueda acceder desde cualquier equipo perteneciente al dominio, por lo que debe ser una **carpeta compartida** de forma que el servidor que actuará como contenedor de todos los perfiles móviles. A esta carpeta le debemos aplicar unos permisos (que se explicarán en la siguiente sección) que permita acceder a esta carpeta.
 
-- **Ruta sugerida**: `C:\AdminRed\Perfiles` compartida como `\\SRVSERGIO\Perfiles`
+- **Ruta sugerida**: `E:\AdminRed\Perfiles` (en el disco de datos, no en el del sistema) compartida como `\\SRVSERGIO\Perfiles`
 - **Permisos de compartición (SMB)**: acceso de **modificación** para todos los usuarios que vayan a tener perfil móvil.
 - **Permisos NTFS (seguridad)**: también deben permitir **modificar** para los mismos usuarios.
 
@@ -118,7 +118,7 @@ O bien, usar la variable `%USERNAME%` para que se adapte automáticamente al nom
   <figcaption>Asignando la ruta del perfil</figcaption>
 </figure>
 
-Esta ruta será utilizada por el sistema para copiar el perfil al iniciar y cerrar sesión. Esta opción es muy útil cuando asignamos a varios usuarios su ruta de perfil, de forma que seleccionamos varios usuarios, indicamos la ruta usando la variabla `%USERNAME%` y a cada usuario se asignará su propio perfil con su nombre de usuario.
+Esta ruta será utilizada por el sistema para copiar el perfil al iniciar y cerrar sesión. Esta opción es muy útil cuando asignamos a varios usuarios su ruta de perfil, de forma que seleccionamos varios usuarios, indicamos la ruta usando la variable `%USERNAME%` y a cada usuario se asignará su propio perfil con su nombre de usuario.
 
 
 ***Paso 3:*** Creación automática de carpetas según el sistema operativo
@@ -136,13 +136,14 @@ El nombre de esta carpeta varía según el sistema operativo del equipo cliente:
 |---------------------------|------------------------------------------------|
 | Windows XP                | `\\SRVSERGIO\Perfiles\alumno`                 |
 | Windows Vista / 7         | `\\SRVSERGIO\Perfiles\alumno.V2`              |
-| Windows 8 / 10 / 11       | `\\SRVSERGIO\Perfiles\alumno.V6`              |
+| Windows 8 / 8.1           | `\\SRVSERGIO\Perfiles\alumno.V3` / `.V4`      |
+| Windows 10 / 11           | `\\SRVSERGIO\Perfiles\alumno.V6`              |
 
-!!!danger "Importante:" 
+!!! danger "Importante:" 
 
     En la configuración del perfil en Active Directory **nunca se debe incluir la extensión `.V2`, `.V6`, etc.**. El sistema la añade automáticamente según el sistema operativo del cliente.
 
-!!!nota "Creación de la carpeta del perfil en el servidor"
+!!! note "Creación de la carpeta del perfil en el servidor"
 
     La carpeta del perfil en el servidor se creará la **primera vez** que el usuario entre en el sistema en cualquier equipo. Hasta ese momento no se creará su perfil.
 
@@ -153,7 +154,7 @@ Consideraciones finales
 - Esta configuración mejora la movilidad del usuario y facilita la administración centralizada de entornos de trabajo.
 
 
-!!!example "Ejemplo práctico"
+!!! example "Ejemplo práctico"
 
     El usuario del dominio `srey` tiene configurado su perfil como:
 
@@ -208,7 +209,7 @@ Configurar un perfil de red para un usuario del dominio de forma que su entorno 
    Dentro de la carpeta del perfil, localizar el archivo oculto `NTUSER.DAT` y renombrarlo a `NTUSER.MAN`. Este cambio convierte el perfil en obligatorio. Los cambios del usuario ya no se guardarán.
 
 
-!!!tip "Ver archivos ocultos y protegidos"
+!!! tip "Ver archivos ocultos y protegidos"
 
     Por defecto, WIndows oculta los archivos de sistema y los protegidos del sistema operativo, por lo que deberemos entrar en `Archivo -> Cambiar en opciones de carpeta y búsqueda` y dejar de ocultar estas opciones. 
     
@@ -226,7 +227,7 @@ Asegurarse de que el usuario y el grupo Administradores tienen **control total**
   <figcaption>Permisos de carpeta perfil</figcaption>
 </figure>
 
-**Comprobación en el cliente**: Al iniciar sesión, el usuario debe cargar su perfil obligatorio. Podemos comprobar se se han aplicado viendo las cuentas de perfil loca
+**Comprobación en el cliente**: Al iniciar sesión, el usuario debe cargar su perfil obligatorio. Podemos comprobar se se han aplicado viendo los perfiles de usuario del equipo local.
 
 <figure markdown="span" align="center">
   ![Image title](./imgs/usuarios/perfiles_locales_obligatorio.png){ width="60%"}
@@ -259,13 +260,14 @@ Pasos a seguir:
      \\SRVSERGIO\Perfiles\perfObligatorio.V6
      ```
 
-    !!!nota "Recuerda qué son las extensiones `.v6`"
+    !!! note "Recuerda qué son las extensiones `.v6`"
 
           La extensión `.V6` depende del sistema operativo del cliente:
           
           - Sin extensión en XP
           - `.V2` en Windows Vista / 7
-          - `.V6` en Windows 8 / 10 / 11
+          - `.V3` / `.V4` en Windows 8 / 8.1
+          - `.V6` en Windows 10 / 11
 
    - En '`Está permitido usar`' tenemos que añadir el grupo al que pertenecen los usuarios que tendrán perfil obligatorio para que puedan acceder al perfil. Sólo se puede poner 1 grupo (si queremos que el perfil sea para más de un grupo crearemos un nuevo grupo que los englobe). Para añadir el grupo en la ventana de 'Seleccionar usuario o grupo' pondremos su nombre pero antes tenemos que pulsar el botón de Avanzados y en la ventana que se abre vamos a "Tipo de objetos" y marcamos la casilla de Grupos que por defecto está desmarcada. Ahora ya encontrará el grupo que queremos y lo seleccionaremos para permitir a sus miembros acceder en la carpeta en que se copiará el perfil.
 
@@ -286,13 +288,13 @@ Pasos a seguir:
       \\SRVSERGIO\Perfiles\perfObligatorio
       ```
 
-    !!!warning "Recuerda no incluir `.V2` o `.V6`" 
+    !!! warning "Recuerda no incluir `.V2` o `.V6`" 
 
         No incluir `.V2` o `.V6` en la ruta de perfil en AD. El sistema lo añade automáticamente según el cliente.
 
-!!!nota "Compatibilidad con varios sistemas operativos"  
+!!! note "Compatibilidad con varios sistemas operativos"  
 
-    Si queremos crear perfil obligatorio para más de un sistema operativo tendremos que repetir este proceso desde cada máquina con sistema diferente (por ejemplo lo hacemos desde un Windows 7 para crear el perfil obligatorio V2 y luego desde un Windows 10 para crear el V6 y así el usuario tendrá su perfil obligatorio tanto en máquinas Windows 7/Vista como en Windows 8/10/11.
+    Si queremos crear perfil obligatorio para más de un sistema operativo tendremos que repetir este proceso desde cada máquina con sistema diferente (por ejemplo lo hacemos desde un Windows 7 para crear el perfil obligatorio V2 y luego desde un Windows 10 para crear el V6 y así el usuario tendrá su perfil obligatorio tanto en máquinas Windows 7/Vista como en Windows 10/11.
 
 
 ### Script de inicio de sesión
@@ -382,17 +384,17 @@ Los tipos de carpetas y permisos recomendados son
     **"Sólo esta carpeta"** (no subcarpetas ni archivos).
   - Cada carpeta individual → **Control total** para el usuario propietario y los administradores.
 
-!!!example "Ejemplo práctico"
+!!! example "Ejemplo práctico"
 
     Supongamos los siguientes usuarios y grupos:
 
     - `profe1`, `profe2` → grupo `gProfes` → perfil móvil + carpeta particular
     - `alum1`, `alum2` → grupo `gAlumnos` → perfil obligatorio + carpeta particular
 
-    Se crea una carpeta compartida en el servidor llamada `ManageMobileUsers`, con tres subcarpetas:
+    Se crea una carpeta compartida en el servidor llamada `AdminRed`, con tres subcarpetas:
 
     ```
-    \\SRVSERGIO\ManageMobileUsers
+    \\SRVSERGIO\AdminRed
     ├── PerfMovil
     ├── PerfOblig
     └── CarpPart
@@ -404,14 +406,14 @@ Los tipos de carpetas y permisos recomendados son
 
 | Carpeta               | Administradores         | gProfes                      | gAlumnos                     |
 |-----------------------|-------------------------|------------------------------|------------------------------|
-| ManageMobileUsers     | Control total           | Lectura y ejecución          | Lectura y ejecución          |
+| AdminRed     | Control total           | Lectura y ejecución          | Lectura y ejecución          |
 | PerfMovil             | Control total           | Modificar                    | —                            |
 | PerfOblig             | Control total           | —                            | Lectura y ejecución          |
 | CarpPart              | Control total           | Lectura y ejecución (solo raíz) | Lectura y ejecución (solo raíz) |
 
 - **Permisos SMB** (compartición)
 
-    - `ManageMobileUsers` →  Administradores → **Control total**  
+    - `AdminRed` →  Administradores → **Control total**  
     - `gProfes` y `gAlumnos` → **Control total** (o al menos **Cambiar**)
 
 ---

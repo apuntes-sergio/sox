@@ -49,11 +49,7 @@ La configuración básica de las cuotas de disco se realiza directamente en las 
     * Establecer el **Nivel de advertencia** (por ejemplo, 4 GB).
 6.  **Configuración por Usuario:** Para aplicar límites distintos a usuarios específicos, hacer clic en **Valores de cuota**. En esta nueva ventana, se pueden crear reglas específicas para usuarios o grupos, que tienen prioridad sobre la configuración por defecto del volumen.
 
-Excelente. Es crucial incluir las **Cuotas de Carpeta** gestionadas por FSRM, ya que ofrecen una granularidad de administración superior a las cuotas básicas de volumen. A continuación, integramos esta información en el punto 2, manteniendo el estilo didáctico y contextualizado.
-
----
-
-## 2. Cuotas de carpetas
+## Cuotas de carpetas
 
 ### Cuotas de Carpeta con el Administrador de Recursos del Servidor de Archivos (FSRM)
 

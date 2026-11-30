@@ -28,9 +28,8 @@ Las OU permiten:
 - **Delegar la administración**: Cada OU puede gestionarse de forma independiente. Es posible asignar privilegios administrativos sobre una OU a usuarios o grupos específicos.
 - **Aplicar políticas de grupo (GPO)**: Las OU permiten vincular directivas que configuran el comportamiento de los usuarios y equipos que contienen. Por ejemplo, se puede impedir el acceso al Panel de control a los usuarios de la OU `Alumnos`.
 
-!!!Nota
-
-    También es posible aplicar *GPO* directamente a grupos, sin necesidad de crear OU específicas para cada caso.
+!!! note "Las GPO no se vinculan a grupos"
+    Una directiva se vincula a un **sitio**, al **dominio** o a una **unidad organizativa**, nunca a un grupo. Los grupos sirven para **filtrar** a quién de esa UO se le aplica (filtrado de seguridad), como se verá en el tema de directivas.
 
 ## Modelo de dominio único
 

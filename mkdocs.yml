@@ -106,19 +106,20 @@ nav:
     - ad/04_04_configuracion_directivas_comunes.md
     - ad/04_05_verificacion_problemas.md
 
-#   - UD06 Configuración avanzada de Windows Server:
-#     - ad/05_01_configuraciones_adicionales.md
-#     - ad/05_02_carpetas_compartidas_ocultas.md
-#     - ad/05_03_cuotas_discos.md
-#     - ad/05_04_servidor_dhcp.md
-#     - ad/05_05_escritorio_remoto.md
-#     - ad/05_06_redes_virtuales_VPN.md
-#     - ad/05_07_rsat.md
-#     - ad/05_08_backups.md
-#     - ad/05_09_controlador_secundario.md
-#     - ad/05_10_supervision_monitorizacion.md
-#     - ad/05_11_servicios.md
-#     - ad/05_12_actualizacion_despliegue.md
+  - UD06 Configuración avanzada de Windows Server:
+    - ad/05_01_configuraciones_adicionales.md
+    - ad/05_02_carpetas_compartidas_ocultas.md
+    - ad/05_03_cuotas_discos.md
+    - ad/05_04_servidor_dhcp.md
+    - ad/05_05_escritorio_remoto.md
+    - ad/05_06_redes_virtuales_VPN.md
+    - ad/05_07_rsat.md
+    - ad/05_08_backups.md
+    - ad/05_09_controlador_secundario.md
+    - ad/05_10_supervision_monitorizacion.md
+    - ad/05_11_servicios.md
+    - ad/05_12_actualizacion_despliegue.md
+    - ad/05_13_servidor_web_iis.md
 
 #   - UD07 Instalación de sistemas operativos libres:
 #     - linux/01_01_introduccion.md

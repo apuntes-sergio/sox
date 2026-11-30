@@ -103,15 +103,8 @@ La eliminación de una cuenta es irreversible y supone que el equipo deja de per
 Menú contextual del equipo → Eliminar
 ```
 
-Sin embargo, lo más adecuado es **reconfigurar el equipo** para que se una a otro dominio o grupo de trabajo. En ese caso, su cuenta en el dominio se elimina automáticamente.
+Lo habitual es primero **sacar el equipo del dominio** (pasarlo a grupo de trabajo) y después eliminar su cuenta. Al sacarlo, la cuenta **no se borra sola**: queda **deshabilitada** en Active Directory hasta que se elimina a mano.
 
 ## Administración remota de equipos
 
-Desde Active Directory es posible administrar equipos de forma remota. Para ello, el usuario debe pertenecer a uno de los siguientes grupos:
-
-- Administradores del dominio
-- Operadores de cuentas
-- Administradores de empresa
-
-Además, se debe habilitar la administración remota en el **Firewall de Windows** del equipo a gestionar. En la pestaña **Excepciones**, se debe activar la opción **Administración remota**.
-
+Los equipos del dominio se pueden administrar de forma remota desde el servidor (por ejemplo, con **Administración de equipos → Conectar a otro equipo**). Para ello hace falta una cuenta con permisos de administrador en el equipo remoto (por defecto, los **Administradores del dominio** lo son) y que su firewall permita la administración remota. Las herramientas de administración remota se tratan con más detalle en el tema de configuraciones avanzadas.

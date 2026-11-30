@@ -222,7 +222,7 @@ Además de los grupos en `Users`, se crean **grupos locales del dominio** en la 
 Además de los usuarios y grupos, el sistema crea **identidades especiales** que pueden utilizarse para asignar permisos. Estas no son cuentas reales, pero representan conjuntos de usuarios en determinadas condiciones:
 
 - **Todos**:  
-  Incluye todos los usuarios, incluso los no autenticados. Su uso debe evitarse por motivos de seguridad.
+  Incluye a todos los usuarios que acceden al equipo, incluidos los invitados. En las versiones actuales ya **no** incluye el acceso anónimo, pero aun así conviene evitarlo y usar *Usuarios autenticados*.
 
 - **Usuarios autenticados**:  
   Incluye únicamente a los usuarios que han iniciado sesión con credenciales válidas. Es más seguro que el grupo `Todos`.

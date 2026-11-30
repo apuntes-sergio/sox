@@ -3,9 +3,7 @@ title: Herramientas de administración en Windows Server
 description:  Gestión del dominio en Windows Server. Herramientas de administración en Windows Server
 ---
 
-
 En esta sección se describen brevemente las herramientas más utilizadas para la administración de un dominio y sus servidores en entornos Windows Server. Estas herramientas permiten gestionar usuarios, equipos, roles, servicios y recursos del sistema de forma centralizada.
-
 
 ## Administrador del servidor
 
@@ -34,7 +32,6 @@ Funciones destacadas;
 
     Esta herramienta es esencial para supervisar el estado del servidor y realizar tareas administrativas de forma centralizada.
 
-
 ## Usuarios y equipos de Active Directory
 
 Ya hemos visto anteriormente esta herramienta:
@@ -60,7 +57,6 @@ Las **funciones clave** que podemos realizar son:
 
 **ADUC** es fundamental para la gestión de identidades y la organización lógica del dominio.
 
-
 ## Administración de equipos
 
 Disponible en todas las versiones de Windows (cliente y servidor), la herramienta **Administración de equipos** permite gestionar múltiples aspectos del sistema local.
@@ -82,10 +78,6 @@ Las herramientas incluidas dentro de este administrador son:
 
 Esta herramienta es útil tanto para la administración local como para el diagnóstico y mantenimiento del sistema.
 
-
-Gracias, Sergio. Aquí tienes el contenido revisado y estructurado en formato Markdown para documentación técnica, ideal para tus clases de administración de sistemas en 2º SMR. He mejorado la redacción, añadido contexto técnico y mantenido la claridad pedagógica.
-
-
 ## Cambiar el nivel de acceso de un usuario en un equipo local
 
 Aunque esta herramienta o truco se refiere más bien a equipos cliente, en determinados casos, un usuario del dominio sin privilegios administrativos puede necesitar permisos elevados en un equipo concreto. Esto puede deberse a tareas como:
@@ -94,7 +86,6 @@ Aunque esta herramienta o truco se refiere más bien a equipos cliente, en deter
 - **Instalación de software**  
 - Acceso a configuraciones avanzadas del sistema  
 - Modificación del registro (***regedit***) por parte del usuario o algún programa que utilice.
-
 
 ### Procedimiento para otorgar permisos de administrador local
 
@@ -124,8 +115,6 @@ Lo único que nos quedaría sería revisar que se han aplicado los cambios:
   <figcaption>Cuenta de dominio como Administrador para equipo locql</figcaption>
 </figure>
 
-
-
 !!!nota "Usuarios de dominio en equipo local"
     Para usuarios del dominio, se debe indicar el nombre completo de inicio de sesión en formato:
     ```
@@ -149,23 +138,6 @@ net localgroup Administradores DOMINIO\nombre_usuario /add
 - Se recomienda aplicar esta modificación solo cuando sea estrictamente necesario.
 - Para entornos educativos o corporativos, conviene documentar cada cambio y justificarlo.
 
-
-
-- **Resultado esperado**
-
-- En `PerfMovil`:
-    - `profe1` → carpeta con **Control total** para `profe1`
-    - `profe2` → carpeta con **Control total** para `profe2`
-
-- En `CarpPart`:
-  
-    - Cada usuario (`profe1`, `profe2`, `alum1`, `alum2`) tiene su carpeta con:
-
-        - **Control total** para el usuario propietario
-        - **Control total** para los administradores
-
-
-
 ## Buscador en Active Directory
 
 No es una herramienta administrativa como tal, pero el buscador es un elemento esencial en cualquier sistema, sobre todo a medida que el número de objetos en Active Directory (usuarios, equipos, grupos, etc.) crece, localizar elementos específicos se vuelve más complejo. Para facilitar esta tarea, la consola de **Usuarios y Equipos de Active Directory** incluye una herramienta de búsqueda avanzada que permite filtrar y localizar objetos de forma eficiente.
@@ -174,7 +146,6 @@ El buscador se puede abrir desde:
 
 - El menú **Acción** de la consola.
 - El menú contextual de cualquier contenedor (unidad organizativa o raíz del dominio).
-
 
 <figure markdown="span" align="center">
   ![Image title](./imgs/usuarios/busquedas_AD.png){ width="70%"}

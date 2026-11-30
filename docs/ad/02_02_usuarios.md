@@ -71,14 +71,15 @@ Es necesario que el equipo tenga instalados los componentes de **Active Director
 
 ### Estructura del dominio en la consola
 
-Una vez abierta la herramienta, se muestra el árbol jerárquico del dominio, donde se pueden observar varias **Unidades Organizativas (OU)** que han sido creadas automáticamente durante la instalación del dominio. Algunas de las más relevantes son:
+Una vez abierta la herramienta, se muestra el árbol jerárquico del dominio, donde se pueden observar varios **contenedores** creados automáticamente durante la instalación del dominio. Algunos de los más relevantes son:
 
-- **Built-in**: contiene usuarios y grupos integrados que se crean automáticamente al establecer el dominio. Estos objetos tienen funciones específicas relacionadas con la seguridad y la administración. Se estudiarán en detalle más adelante.
+- **Builtin**: contiene usuarios y grupos integrados que se crean automáticamente al establecer el dominio. Estos objetos tienen funciones específicas relacionadas con la seguridad y la administración. Se estudiarán en detalle más adelante.
 - **Computers**: almacena las cuentas de los equipos cliente que han sido añadidos al dominio. Cada equipo aparece como un objeto dentro de esta OU.
-- **Domain Controllers**: contiene las cuentas de los servidores que actúan como **Controladores de Dominio (DC)**. En una instalación inicial, esta OU suele contener únicamente el servidor principal.
+- **Domain Controllers**: es la única **unidad organizativa** que se crea por defecto. Contiene las cuentas de los servidores que actúan como **Controladores de Dominio (DC)**. En una instalación inicial, esta OU suele contener únicamente el servidor principal.
 - **Users**: es el contenedor por defecto donde se crean los usuarios y grupos si no se especifica otra ubicación. Aunque funcional, se recomienda crear OU personalizadas para organizar los objetos de forma lógica y facilitar su administración.
 
-> Nota: Las OU permiten aplicar políticas de grupo (GPO) de forma segmentada, lo que mejora la seguridad y la eficiencia en la gestión de recursos.
+!!! warning "Contenedor no es lo mismo que unidad organizativa"
+    *Builtin*, *Computers* y *Users* se parecen a carpetas, pero **no son unidades organizativas**: son contenedores. La diferencia importa: a un contenedor **no se le puede vincular una directiva de grupo (GPO)**. Por eso, para aplicar directivas a usuarios o equipos, hay que moverlos a unidades organizativas creadas por nosotros.
 
 ### Funcionalidades de la barra de herramientas
 
@@ -148,6 +149,9 @@ Las pestañas más relevantes son:
 - **Perfil**: se trata en otro apartado.
 - **Organización**: información empresarial, cuentas administradas.
 - **Miembro de**: grupos a los que pertenece.
+
+!!! note "Las horas de inicio de sesión solo controlan la entrada"
+    Fuera del horario permitido el usuario **no puede iniciar sesión**, pero si ya estaba dentro cuando termina su horario, **la sesión no se cierra sola**: puede seguir trabajando. Forzar el cierre requiere configuraciones adicionales.
 
 ### Modificar la contraseña de un usuario
 

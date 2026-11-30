@@ -111,7 +111,7 @@ La **Default Domain Controllers Policy** es una GPO vinculada automáticamente a
 **¿Dónde se aplica?**
 
 ```
-Dominio: empresa.local
+Dominio: empresa.lan
 └── Domain Controllers (OU)
     ├── DC01 (Controlador de dominio)
     └── DC02 (Controlador de dominio)
@@ -590,7 +590,7 @@ Configuración de usuario
 
 **Preparación:**
 
-1. Crear la carpeta en el servidor (por ejemplo, `D:\Redireccion`) y compartirla como `Redireccion$`
+1. Crear la carpeta en el servidor (por ejemplo, `E:\Redireccion`) y compartirla como `Redireccion$`
 2. Permisos de **recurso compartido**:
     * Usuarios autentificados: **Control total** (el control real lo hace NTFS)
 3. Permisos **NTFS** de la carpeta raíz (deshabilitar la herencia antes):
@@ -660,7 +660,7 @@ Configuración de usuario
 1. Crear archivo `mapear_unidad.bat`:
 ```batch
 @echo off
-net use Z: \\servidor\compartido
+net use S: \\servidor\compartido
 ```
 
 **Configurar GPO:**
@@ -673,7 +673,7 @@ net use Z: \\servidor\compartido
 
 Así el script se replica junto con la GPO a todos los controladores de dominio.
 
-Al iniciar sesión, se mapeará automáticamente la unidad Z:.
+Al iniciar sesión, se mapeará automáticamente la unidad S:.
 
 !!! info "Scripts PowerShell"
     Los scripts `.ps1` se añaden en la pestaña **"Scripts de PowerShell"** de la misma ventana, no en la pestaña *Scripts*. Si el equipo tiene una directiva de ejecución restrictiva, puede ser necesario configurarla con:
@@ -695,12 +695,12 @@ Configuración de usuario
         └── Asignaciones de unidades
 ```
 
-**Ejemplo: Unidad `Z:` solo para el grupo `gVentas`**
+**Ejemplo: Unidad `S:` solo para el grupo `gVentas`**
 
 1. Clic derecho en **"Asignaciones de unidades"** → **"Nuevo"** → **"Unidad asignada"**
 2. Acción: **"Actualizar"** (crea la unidad si no existe y la corrige si ha cambiado)
 3. Ubicación: `\\servidor\Ventas`
-4. Volver a conectar: marcado · Etiqueta: `Ventas` · Letra de unidad: `Z`
+4. Volver a conectar: marcado · Etiqueta: `Ventas` · Letra de unidad: `S`
 5. Pestaña **"Común"** → marcar **"Destino de nivel de elemento"** → **"Destino..."**
 6. **"Nuevo elemento"** → **"Grupo de seguridad"** → seleccionar `gVentas` → Aceptar
 
@@ -722,8 +722,8 @@ Las *Plantillas administrativas* se definen en ficheros **`.admx`** (y su traduc
 Lo recomendable es crear el **almacén central** en SYSVOL; si existe, todos los editores lo usan:
 
 ```
-\\empresa.local\SYSVOL\empresa.local\Policies\PolicyDefinitions\        ← ficheros .admx
-\\empresa.local\SYSVOL\empresa.local\Policies\PolicyDefinitions\es-ES\  ← ficheros .adml
+\\empresa.lan\SYSVOL\empresa.lan\Policies\PolicyDefinitions\        ← ficheros .admx
+\\empresa.lan\SYSVOL\empresa.lan\Policies\PolicyDefinitions\es-ES\  ← ficheros .adml
 ```
 
 Para crearlo basta con copiar ahí el contenido de `C:\Windows\PolicyDefinitions` (o las plantillas más recientes que publica Microsoft). Para añadir plantillas de otros productos (Microsoft Edge, Office, Google Chrome...) se descargan del fabricante y se copian en las mismas carpetas.

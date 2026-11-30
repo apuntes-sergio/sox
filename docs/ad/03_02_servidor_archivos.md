@@ -52,7 +52,7 @@ Veamos cómo hacerlo en cada caso.
 
 ### Desde el servidor de archivos y almacenamiento
 
-Ya hemos visto cómo crear una carpeta compartida con el asistente rápido. Vamos ahora a utilizar la opción **Avanzado**, que permite configurar más detalles, como cuotas de almacenamiento para los usuarios.
+El asistente **Nuevo recurso compartido** ofrece un perfil rápido y uno **Avanzado**. Veamos el avanzado, que permite configurar más detalles, como cuotas de almacenamiento para los usuarios.
 
 
 <div style="position: relative; width: 70%; padding-bottom: 39.375%; margin: 0 auto;">
@@ -120,10 +120,10 @@ También podemos compartir carpetas desde la línea de comandos utilizando el co
 **Ejemplo:**
 
 ```bash
-net share InformesServidor=C:\Datos\Informes /grant:ACME\Ventas,change
+net share InformesServidor=E:\Datos\Informes /grant:EMPRESA\Ventas,change
 ```
 
-Este comando comparte la carpeta `C:\Datos\Informes` con el nombre `InformesServidor` y otorga al grupo `Ventas` del dominio `ACME` el permiso SMB de **Cambiar**.
+Este comando comparte la carpeta `E:\Datos\Informes` con el nombre `InformesServidor` y otorga al grupo `Ventas` del dominio `EMPRESA` el permiso SMB de **Cambiar**.
 
 Los permisos disponibles son:
 
@@ -204,7 +204,7 @@ Los **Espacios de almacenamiento** (Storage Spaces) son una tecnología de Windo
 Esta funcionalidad está disponible en servidores independientes (sin necesidad de clústeres) y es compatible con Windows Server 2016, 2019, 2022 y 2025.
 
 <figure markdown="span" align="center">
-  ![Explorador de archivos accediendo a carpeta oculta](https://learn.microsoft.com/es-es/windows-server/storage/storage-spaces/media/deploy-standalone-storage-spaces/storage-spaces-workflow.png){ width="70%" }
+  ![Flujo de trabajo de los Espacios de almacenamiento](https://learn.microsoft.com/es-es/windows-server/storage/storage-spaces/media/deploy-standalone-storage-spaces/storage-spaces-workflow.png){ width="70%" }
   <figcaption>Flujo de trabajo de los Espacios de almacenamiento.</figcaption>
 </figure>
 
@@ -265,7 +265,6 @@ Esta funcionalidad convierte a Windows Server en una solución versátil para en
 
 Para ampliar información o consultar el proceso paso a paso, se recomienda revisar documentación técnica y tutoriales como los siguientes:
 
-🔗 [Microsoft: Cómo configurar y conectar un disco iSCSI en Windows Server](https://learn.microsoft.com/es-es/windows-server/storage/storage-spaces/deploy-standalone-storage-spaces)  
 🔗 [Informática Madrid Mayor: ¿Cómo configurar y conectar un disco iSCSI en Windows Server?](https://informaticamadridmayor.es/tips/como-configurar-y-conectar-un-disco-iscsi-en-windows-server/)
 
 ## Carpetas de trabajo
@@ -385,7 +384,7 @@ Queremos aplicar una cuota al recurso compartido `E:\Shares\Diseny` que registre
 1. Definimos la acción:
 
 ```powershell
-$Action = New-FsrmAction -Type Event -EventType Warning -Body "El usuario [Source Io Owner] ha superado el 85% de la cuota de 10MB"
+$Action = New-FsrmAction -Type Event -EventType Warning -Body "El usuario [Source Io Owner] ha superado el 85% de su cuota"
 ```
 
 2. Definimos el umbral:

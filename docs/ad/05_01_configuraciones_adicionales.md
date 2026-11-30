@@ -11,9 +11,10 @@ En este tema nos centraremos en las herramientas y servicios avanzados de Window
 | **Carpetas Compartidas Ocultas** | Gestión de la visibilidad y uso de los recursos compartidos de administración. |
 | **Cuotas de Disco** | Aplicación de límites de almacenamiento a los usuarios en volúmenes NTFS para optimizar el espacio. |
 | **Servidor DHCP** | Configuración del servicio de asignación dinámica de direcciones IP y gestión de ámbitos. |
+| **Servidor web IIS** | Publicación de una intranet accesible por nombre y solo para usuarios del dominio. |
 | **Escritorio Remoto** | Habilitación y securización del acceso gráfico remoto al servidor para tareas administrativas. |
 | **Red VPN (Acceso Remoto)** | Implementación de una Red Privada Virtual para asegurar las conexiones de usuarios externos a la red local. |
-| **Configuración Remota RSAT** | Instalación y uso de las Herramientas de Administración Remota del Servidor desde un equipo cliente Windows. |
+| **Configuración Remota RSAT** | Instalación y uso de las Herramientas de Administración Remota del Servidor desde un equipo cliente Windows, y de su alternativa web, **Windows Admin Center**. |
 | **Copia de Seguridad (Backup)** | Planificación e implementación de la protección de datos y del estado del sistema. |
 | **Controlador de Dominio Secundario** | Instalación de un DC adicional para garantizar la redundancia y disponibilidad del servicio de directorio. |
 | **Monitorización Windows Server** | Uso del Visor de Eventos y el Monitor de Rendimiento para supervisar el estado y detectar anomalías. |

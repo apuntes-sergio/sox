@@ -4,7 +4,7 @@ description:  Gestión del dominio en Windows Server.
 ---
 
 
-## 12. Windows Update Services (WSUS)
+## Windows Server Update Services (WSUS)
 
 Windows Server Update Services (WSUS) es un rol de servidor que permite a los administradores gestionar de forma centralizada la distribución de las actualizaciones y parches de Microsoft a los equipos cliente y servidores de la red local. Su implementación es esencial para mantener los sistemas operativos parcheados de manera uniforme y eficiente, reduciendo los riesgos de seguridad derivados de *software* obsoleto.
 
@@ -40,9 +40,10 @@ Dentro de la instalación, seleccionamos las opciones siguientes:
     <figcaption>Nuevo Rol: Windows Server Update Services</figcaption>
 </figure>
 
-Y lo más importantes seleccionamos la carpeta compartida donde vamos a dejar las actualizaciones para que accedan el resto de equipos del dominio. 
+Lo más importante es indicar **dónde guardará WSUS las actualizaciones** que descargue. Lo habitual es una **carpeta local** en un disco con espacio suficiente (por ejemplo `D:\WSUS`). El asistente también admite una ruta de red, como en la captura.
 
-Debemos crear una carpeta nueva y compartirla con permisos para todos los equipos y usuarios del dominio, e indicar al ruta de la carpeta compartida:
+!!! info "No hay que compartir la carpeta"
+    Los clientes **no** acceden a esta carpeta como recurso compartido: descargan las actualizaciones del propio servidor WSUS por web (IIS, puerto **8530**). No hace falta crearla compartida ni dar permisos a los usuarios del dominio.
 
 <figure markdown="span" align="center">
     ![](./imgs/adicional/WSUS-03.png){ width="90%" }
@@ -60,7 +61,7 @@ A partir de aqui se trata de configurar y seleccionar los elementos a actualizar
 
 ---
 
-## 13. Windows Deployment Services (WDS)
+## Windows Deployment Services (WDS)
 
 Windows Deployment Services (WDS) es un rol de servidor que permite a los administradores desplegar sistemas operativos Windows de forma remota a través de la red. Esto elimina la necesidad de utilizar medios físicos (DVD o USB) para cada instalación, permitiendo la instalación centralizada y simultánea de sistemas operativos en múltiples equipos.
 
@@ -73,13 +74,13 @@ Para que WDS funcione correctamente, se requiere la existencia y correcta config
 * **Volumen NTFS:** Se requiere un volumen con el sistema de archivos NTFS para almacenar las imágenes de instalación y arranque.
 
 
-### Instalacción: 
+### Instalación
 
 Se debe instalar el rol de **Servicios de implementación de Windows**
 
 <figure markdown="span" align="center">
     ![](./imgs/adicional/WDS-01.png){ width="90%" }
-    <figcaption>Nuevo Rol: Windows Server Update Services. Instalado y preparado para ser usado.</figcaption>
+    <figcaption>Nuevo Rol: Servicios de implementación de Windows (WDS).</figcaption>
 </figure>
 
 

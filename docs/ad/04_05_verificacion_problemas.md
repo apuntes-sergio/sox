@@ -123,7 +123,7 @@ INFORMACIÓN DEL EQUIPO
 
 CONFIGURACIÓN DEL EQUIPO
 ------------------------
-    Controlador de dominio:          DC01.empresa.local
+    Controlador de dominio:          DC01.empresa.lan
     Directivas de grupo aplicadas:  
         Default Domain Policy
         SEC-Seguridad-Base
@@ -367,7 +367,7 @@ Si un evento de error indica una extensión concreta (Seguridad, Scripts, Instal
 2. **Verificar SYSVOL**:
     ```cmd
     # Verificar que la carpeta de la GPO existe
-    dir \\dominio.local\SYSVOL\dominio.local\Policies\{GUID}
+    dir \\empresa.lan\SYSVOL\empresa.lan\Policies\{GUID}
     ```
 
 3. **Forzar el procesamiento síncrono en el siguiente arranque**:
@@ -419,8 +419,8 @@ Si un evento de error indica una extensión concreta (Seguridad, Scripts, Instal
 
 3. **Verificar DNS**:
     ```cmd
-    nslookup servidor.dominio.local
-    ping servidor.dominio.local
+    nslookup servidor.empresa.lan
+    ping servidor.empresa.lan
     ```
 
 4. **Revisar firewall**: Asegurar que los puertos SMB (445) estén abiertos

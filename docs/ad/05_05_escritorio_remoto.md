@@ -29,7 +29,3 @@ La habilitación del servicio de Escritorio Remoto se realiza de la siguiente ma
 1.  Acceder a la **Configuración Remota** del sistema (disponible en las propiedades avanzadas del sistema).
 2.  Seleccionar la opción **Permitir las conexiones remotas a este equipo**.
 3.  Marcar la casilla **Permitir solo las conexiones de equipos que ejecuten Escritorio remoto con Autenticación a nivel de red (más seguro)** para forzar el uso de NLA.
-
----
-
-El siguiente tema es **Red VPN**. Para configurar una **Red VPN (Virtual Private Network)** en Windows Server, ¿qué **rol o servicio** específico de servidor necesitamos instalar, y cuál es el **protocolo de túnel** más seguro y moderno que se recomienda usar hoy en día para las conexiones remotas?

@@ -3,9 +3,7 @@ title: Permisos y derechos en sistemas Windows
 description:  Gestión del dominio en Windows Server. Permisos y derechos en sistemas Windows
 ---
 
-Esta unidad de trabajo se centra en la administración de usuarios y recursos dentro de un entorno de dominio Windows. Se aprenderá a centralizar la información personal de los usuarios mediante perfiles móviles y carpetas particulares, garantizando que cada usuario disponga de un entorno coherente y accesible desde cualquier equipo del dominio. Para ello, se utilizarán máquinas virtuales que simulan una infraestructura corporativa, permitiendo configurar, probar y verificar el funcionamiento de los servicios implicados.
-
-También se aprenderá a incorporar equipos al dominio, aplicar restricciones de acceso, y administrar recursos locales y compartidos como carpetas e impresoras. Se abordarán los mecanismos de seguridad que permiten proteger la información y garantizar que cada usuario acceda únicamente a lo que le corresponde. Esta unidad combina la gestión técnica con la aplicación de políticas de seguridad, ofreciendo una visión completa del control de acceso en redes Windows.
+En este tema se trata cómo se controla **quién puede acceder a qué** en un dominio Windows: los permisos sobre archivos y carpetas (NTFS), los permisos de las carpetas compartidas en red (SMB), el servidor de archivos y la compartición de impresoras. Es la base para que cada usuario acceda únicamente a lo que le corresponde.
 
 ## Permisos y derechos en sistemas Windows
 
@@ -158,21 +156,22 @@ Esta tabla es útil para comprender cómo se estructuran los permisos NTFS en Wi
 Windows incluye el comando `icacls` para gestionar permisos NTFS desde línea de comandos. Algunos ejemplos:
 
 ```bash
-icacls D:\Pruebas /grant INFO2\Ventas:(F)
-icacls D:\Pruebas /inheritance:d
-icacls D:\Pruebas /remove:gUsuarios
+icacls E:\Pruebas /grant EMPRESA\Ventas:(F)
+icacls E:\Pruebas /inheritance:d
+icacls E:\Pruebas /remove:g Usuarios
 ```
 
 Los permisos se indican con letras:
 - `F` para Control total
-- `W` para Escritura
+- `M` para Modificar
+- `RX` para Lectura y ejecución
 - `R` para Lectura
-- `(R,W)` para Modificar
+- `W` para Escritura
 
 
 ### Propiedad de archivos y carpetas
 
-El propietario de un archivo o carpeta es el usuario que lo crea. Tanto el propietario como el administrador pueden transferir la propiedad a otro usuario o grupo:
+El propietario de un archivo o carpeta es el usuario que lo crea. El propietario siempre puede **cambiar los permisos** de lo que le pertenece. En cambio, **asignar otro propietario** solo lo puede hacer un administrador (o quien tenga el derecho de *tomar posesión*):
 
 1. Propiedades → pestaña Seguridad → Opciones avanzadas.
 2. En la parte superior, aparece el propietario actual.
@@ -244,12 +243,16 @@ El comportamiento de los permisos al copiar o mover archivos depende del destino
 Por último, revisemos algunas reglas que se producen al aplicar permisos sobre archivos y carpetas:
 
 - Los permisos son **acumulativos**: se suman los permisos individuales y los de los grupos a los que pertenece el usuario.
-- No tener un permiso equivale a tenerlo **denegado**.
-- En caso de conflicto:
-  - Los permisos **explícitos** tienen prioridad sobre los heredados.
-  - Los permisos de **denegación** prevalecen sobre los de concesión.
+- Si nadie concede un permiso, el usuario **no lo tiene**. Pero eso **no es lo mismo que denegarlo**: basta con que otro grupo al que pertenece se lo conceda para que lo tenga. Un **Denegar** explícito, en cambio, gana a cualquier concesión del mismo nivel.
+- En caso de conflicto, Windows aplica este orden (gana el primero que encaja):
+    1. **Denegar** explícito.
+    2. **Permitir** explícito.
+    3. **Denegar** heredado.
+    4. **Permitir** heredado.
 
-Por ejemplo, si un usuario tiene permiso de lectura por pertenecer a un grupo, pero se le deniega explícitamente ese permiso, no podrá acceder. La denegación siempre tiene prioridad.
+    Por eso, un *Permitir* puesto directamente en una carpeta gana a un *Denegar* que viene heredado de la carpeta superior.
+
+Por ejemplo, si un usuario tiene permiso de lectura por pertenecer a un grupo, pero se le deniega explícitamente ese permiso, no podrá acceder. Por eso **Denegar** se usa con mucho cuidado: casi siempre basta con no conceder el permiso.
 
 
 ## Permisos SMB
@@ -273,7 +276,7 @@ Los niveles de permiso disponibles son:
 - **Cambiar** (o *Colaborador*): permite modificar archivos, crear nuevos y eliminar contenido.
 - **Control total** (o *Copropietario*): incluye todos los permisos anteriores y además permite cambiar los permisos de la carpeta compartida.
 
-Cada nivel incluye al anterior, por lo que *Control total* implica también *Cambiar* y *Leer*. Estos permisos son equivalentes a los permisos NTFS de **Control total**, **Modificar** y **Lectura y ejecución**, respectivamente.
+Cada nivel incluye al anterior, por lo que *Control total* implica también *Cambiar* y *Leer*. Estos permisos son equivalentes a los permisos NTFS: **Leer** ≈ *Lectura y ejecución*, **Cambiar** ≈ *Modificar* y **Control total** ≈ *Control total*.
 
 <figure markdown="span" align="center">
   ![Compartir una carpeta. Siempre con Uso Compartido Avanzado.](./imgs/recursos/smb_compartir_2.png){ width="70%"}
