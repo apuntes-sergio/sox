@@ -1,6 +1,6 @@
 # Configuración de las presentaciones (mkslides)
 index:
-  title: Presentaciones
+  title: Slides
 slides:
   theme: white            # 'white' se lee mejor en proyector; 'black' como en SIN
   highlight_theme: monokai

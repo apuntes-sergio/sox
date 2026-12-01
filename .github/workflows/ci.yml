@@ -28,5 +28,5 @@ jobs:
       - run: pip install mkdocs-material 
       - run: pip install mkdocs-glightbox
       - run: pip install mkslides
-      - run: mkslides build slides -d docs/presentaciones
+      - run: mkslides build slides -d docs/slides
       - run: mkdocs gh-deploy --force

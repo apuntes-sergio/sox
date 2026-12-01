@@ -142,6 +142,32 @@ Es el error más frecuente en las prácticas.
 
 ---
 
+## GPO de equipo: aplicarla
+
+1. Mover los equipos a la **OU** vinculada (*Computers* no admite GPO)
+2. Editar solo la parte de **Configuración del equipo**
+3. **Filtrado de seguridad**: quitar *Usuarios autentificados* y agregar *Equipos del dominio*
+4. **Detalles › Estado de GPO** → *Configuración de usuario deshabilitada*
+
+> El paso 3 solo en GPO de **equipo**. En las de usuario se deja *Usuarios autentificados*
+
+Note:
+Equipos del dominio no incluye a los controladores de dominio.
+
+---
+
+## GPO de equipo: verificarla
+
+<img src="imgs/directivas/gpresult_equipo.png" style="max-height:300px">
+
+1. En el cliente: `gpupdate /force` (reiniciar si lo pide)
+2. Consola **como administrador** → `gpresult /r /scope computer`
+3. La GPO debe salir en la parte de **equipo**, como **aplicada**
+
+> Sin elevar, `gpresult /r` solo muestra la parte de **usuario**
+
+---
+
 ## Herencia
 
 - Las OU hijas **heredan** las GPO de los niveles superiores
@@ -160,19 +186,6 @@ Es el error más frecuente en las prácticas.
 Note:
 Entre dos GPO exigidas gana la de nivel SUPERIOR (dominio sobre OU).
 Bloquear herencia tampoco afecta a la directiva local.
-
----
-
-## Loopback: depende del equipo
-
-<img src="imgs/directivas/loopback.svg" style="width:85%">
-
-Aulas, salas, servidores, quioscos → **Combinar** o **Reemplazar**
-
-Note:
-Ruta: Configuración del equipo > Directivas > Plantillas administrativas > Sistema > Directiva de grupo
-> Configurar el modo de procesamiento de bucle invertido...
-La GPO va vinculada a la OU de los EQUIPOS.
 
 ---
 
@@ -214,7 +227,7 @@ Para políticas distintas por grupo: directivas de contraseña específicas (FGP
 
 1. ¿Está **vinculada** y el vínculo **habilitado**?
 2. ¿El usuario/equipo está en **esa OU**? (directiva de usuario → OU del **usuario**)
-3. ¿**Filtrado de seguridad** correcto? ¿*Equipos del dominio* con Lectura?
+3. ¿**Filtrado de seguridad** correcto? (GPO de equipo → *Equipos del dominio*)
 4. ¿Hay **Bloquear herencia** o una GPO con más prioridad?
 5. ¿Es de **primer plano**? (software, redirección → reiniciar o cerrar sesión)
 6. `gpresult /r` → ¿aparece como **aplicada** o como **filtrada**?
@@ -226,7 +239,6 @@ Para políticas distintas por grupo: directivas de contraseña específicas (FGP
 - GPO = configuración centralizada para **equipos** y **usuarios**
 - Sin **vínculo** no hace nada · orden **LSDOU** · gana la más cercana
 - **Exigido** > Bloquear herencia
-- **Loopback** cuando manda el equipo
 - Diagnóstico: `gpupdate` + `gpresult`
 
 📖 Más detalle en los apuntes: *Directivas de grupo en Windows Server*

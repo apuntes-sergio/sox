@@ -291,7 +291,16 @@ Permite **restringir** la aplicación de la GPO a usuarios, grupos o equipos esp
 
 !!!note "Filtrado vs ubicación"
 
-    Es siempre aconsejable ubicar correctamente las directivas en las **Unidades Organizativas** adecuadas que ubicarlas en el dominio directamente y filtrar por **grupos**. Es mejor dejar en este filtrado "**Usuarios autentificados**" (que incluye también a las cuentas de equipo) y usar el filtrado por grupos solo cuando la estructura de OU no permita resolverlo.
+    Es siempre aconsejable ubicar correctamente las directivas en las **Unidades Organizativas** adecuadas que ubicarlas en el dominio directamente y filtrar por **grupos**. Para las GPO de **usuario** es mejor dejar en este filtrado "**Usuarios autentificados**" (que incluye también a las cuentas de equipo) y usar el filtrado por grupos solo cuando la estructura de OU no permita resolverlo. Para las GPO de **equipo**, ver el siguiente cuadro.
+
+!!! tip "Buena práctica: cada GPO es de equipo o de usuario"
+    Para saber siempre a quién va dirigida una GPO, conviene que cada una configure **solo** la parte de **equipo** o **solo** la de **usuario**, no las dos. En una GPO de **equipo**:
+
+    1. Los equipos deben estar en la **OU** donde está vinculada. Recuerda que *Computers* es un contenedor, no una OU, y no admite vínculos de GPO.
+    2. En **Filtrado de seguridad**, quitar "Usuarios autentificados" y **agregar** `Equipos del dominio` (*Domain Computers*). Así queda explícito que la GPO se aplica a equipos. Este grupo no incluye a los controladores de dominio.
+    3. En **Estado de GPO**, marcar **Configuración de usuario deshabilitada** (ver [Deshabilitar secciones de una GPO](#deshabilitar-secciones-de-una-gpo)).
+
+    En una GPO de **usuario** el cambio **no es simétrico**: si se sustituye "Usuarios autentificados" por un grupo de usuarios, hay que dar **Lectura** a los equipos en *Delegación* (paso 5 del ejemplo anterior, MS16-072). Si no, la GPO no se aplica.
 
 ### Filtros WMI (Windows Management Instrumentation)
 

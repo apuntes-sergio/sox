@@ -77,7 +77,7 @@ Muestra información detallada sobre qué GPO se han aplicado a un usuario o equ
 **Sintaxis básica:**
 
 ```cmd
-gpresult [/scope:{user|computer}] [/user:nombre] [/v] [/z] [/h:archivo.html] [/r]
+gpresult [/scope {user|computer}] [/user nombre] [/v] [/z] [/h archivo.html] [/r]
 ```
 
 **Parámetros más utilizados:**
@@ -87,10 +87,10 @@ gpresult [/scope:{user|computer}] [/user:nombre] [/v] [/z] [/h:archivo.html] [/r
 | `/r` | Muestra resumen de datos RSoP (Conjunto resultante de directivas) |
 | `/v` | Muestra información detallada (verbose) |
 | `/z` | Muestra información super detallada (incluye todos los parámetros) |
-| `/scope:user` | Solo muestra directivas de usuario |
-| `/scope:computer` | Solo muestra directivas de equipo |
-| `/h:archivo.html` | Genera informe HTML |
-| `/user:dominio\usuario` | Consulta directivas de otro usuario que haya iniciado sesión en ese equipo (requiere permisos de administrador) |
+| `/scope user` | Solo muestra directivas de usuario |
+| `/scope computer` | Solo muestra directivas de equipo (requiere terminal como administrador) |
+| `/h archivo.html` | Genera informe HTML |
+| `/user dominio\usuario` | Consulta directivas de otro usuario que haya iniciado sesión en ese equipo (requiere permisos de administrador) |
 
 **Ejemplos de uso:**
 
@@ -99,7 +99,7 @@ gpresult [/scope:{user|computer}] [/user:nombre] [/v] [/z] [/h:archivo.html] [/r
 gpresult /r
 
 # Información detallada de directivas de usuario
-gpresult /scope:user /v
+gpresult /scope user /v
 
 # Información super detallada en pantalla
 gpresult /z
@@ -108,7 +108,7 @@ gpresult /z
 gpresult /h C:\informeGPO.html
 
 # Ver directivas de otro usuario (como administrador)
-gpresult /user:empresa\jperez /r
+gpresult /user empresa\jperez /r
 ```
 
 **Interpretación del resultado:**
@@ -143,19 +143,26 @@ CONFIGURACIÓN DEL USUARIO
 
 !!! tip "**IMPORTANTE. Qué muestra `gpresult /r` según cómo se ejecute**"
 
-    - **Desde un terminal normal (sin elevar)**: muestra solo las **directivas del usuario** que ejecuta el comando. La parte de equipo no aparece porque requiere permisos de administrador. Observar que en la siguiente imagen que se ha ejecutado el comando en un terminal y muestra las directivas del usuario
+    - **Desde un terminal normal (sin elevar)**: muestra solo las **directivas del usuario** que ejecuta el comando. La parte de equipo no aparece porque requiere permisos de administrador. En la siguiente imagen el comando se ha ejecutado en un terminal normal y muestra las directivas del usuario.
 
     <figure markdown="span" align="center">
         ![](./imgs/directivas/gpresult_usuario.png){ width="85%" }
-        <figcaption>Ventana de CMD mostrando la ejecución de `gpupdate /force` con los mensajes de progreso y finalización exitosa.</figcaption>
+        <figcaption>`gpresult /r` en un terminal normal: solo directivas del usuario.</figcaption>
     </figure>
 
-    - **Desde un terminal como administrador (elevado)**: muestra las **directivas de equipo** y, además, las de usuario **de la cuenta con la que se ha elevado** (normalmente el administrador), **no** las del usuario que tenía la sesión abierta. Observar que en la siguiente imagen el comando se ha ejecutado en un terminal como ***Administrador*** y por lo tanto muestra directivas de equipo
+    - **Desde un terminal como administrador (elevado)**: muestra las **directivas de equipo** y, además, las de usuario **de la cuenta con la que se ha elevado** (normalmente el administrador), **no** las del usuario que tenía la sesión abierta. En la siguiente imagen el comando se ha ejecutado en un terminal como ***Administrador*** y por eso muestra las directivas de equipo.
 
     <figure markdown="span" align="center">
         ![](./imgs/directivas/gpresult_equipo.png){ width="85%" }
-        <figcaption>Ventana de CMD mostrando la ejecución de `gpupdate /force` con los mensajes de progreso y finalización exitosa.</figcaption>
+        <figcaption>`gpresult /r` en un terminal como administrador: aparecen las directivas de equipo.</figcaption>
     </figure>
+
+    Por tanto, para no confundirse:
+
+    | Para ver las directivas de... | Ejecutar | Dónde |
+    |---|---|---|
+    | **Equipo** | `gpresult /r /scope computer` | Terminal **como administrador** |
+    | **Un usuario** | `gpresult /r /scope user` | Terminal **normal**, en la sesión de ese usuario |
 
 !!! info "Interpretar GPO no aplicadas"
     Si una GPO aparece en "no se aplicaron", verifica:
@@ -176,7 +183,7 @@ Los informes HTML son ideales para documentación y análisis exhaustivo:
 gpresult /h C:\Informes\miGPO.html
 
 # Informe de otro usuario (requiere privilegios de administrador)
-gpresult /h C:\Informes\usuario_jperez.html /user:empresa\jperez
+gpresult /h C:\Informes\usuario_jperez.html /user empresa\jperez
 ```
 
 El informe HTML incluye:
