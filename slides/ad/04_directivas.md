@@ -61,16 +61,6 @@ Ejemplo de cada una: desactivar USB (equipo) vs fondo de escritorio (usuario).
 
 ---
 
-## ¿Dónde se guarda una GPO?
-
-- **GPC** → en **Active Directory** (nombre, GUID, versión, permisos)
-- **GPT** → en **SYSVOL** (`\\dominio\SYSVOL\dominio\Policies\{GUID}`)
-- Se replican a todos los controladores de dominio
-
-Note:
-Enseñar la carpeta SYSVOL y relacionar el GUID con la pestaña Detalles de la GPO en GPMC.
-
----
 
 ## Orden de aplicación: LSDOU
 
