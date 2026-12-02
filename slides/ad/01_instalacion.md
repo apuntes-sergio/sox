@@ -46,13 +46,13 @@ Analogía de la comunidad de vecinos: cada piso con su lista de llaves frente a 
 - Licencia **por núcleos** + **CAL** por usuario o dispositivo
 - Para aprender: **ISO de evaluación**, 180 días
 
-> Cliente del dominio: Windows 11 **Pro**, Enterprise o Education · **Home no se une**
+> Cliente del dominio: Windows 11 **Pro**, Enterprise o Education · **Home no se une al dominio**
 
 ---
 
 ## Preparar la máquina virtual
 
-<img src="imgs/instalacion/vbox_adaptadores.png" style="max-height:300px">
+<img src="imgs/instalacion/vbox_adaptadores.png" style="max-height:400px">
 
 - 4 GB RAM · 2 vCPU · 60 GB dinámico · **EFI** habilitado
 - Un adaptador por red: **Internet** + una **red interna** por cada red
@@ -81,7 +81,7 @@ En VirtualBox, Ctrl+Alt+Supr se envía desde Entrada → Teclado.
 - **Firewall activado**: solo se habilita la regla de **ping** (ICMPv4)
 - **Hora** correcta: Kerberos falla con más de 5 min de diferencia
 
-<img src="imgs/instalacion/config_ipv4.png" style="max-height:220px">
+<img src="imgs/instalacion/config_ipv4.png" style="max-height:300px">
 
 ---
 
@@ -116,7 +116,7 @@ Error más común: marcar como pública la tarjeta interna.
 
 ## Crear el dominio
 
-<img src="imgs/instalacion/instalacion_rol_active_directory.png" style="max-height:260px">
+<img src="imgs/instalacion/instalacion_rol_active_directory.png" style="max-height:350px">
 
 1. Instalar el rol **AD DS**
 2. **Promover** a controlador de dominio → **nuevo bosque** (`empresa.lan`, evitar `.local`)
