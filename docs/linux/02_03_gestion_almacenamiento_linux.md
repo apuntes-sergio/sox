@@ -1,6 +1,6 @@
 ---
 title: Gestión básica de almacenamiento en Linux
-description:  Redes híbridas. Linux Server e integración básica con Windows. 
+description: Redes híbridas. Linux Server e integración básica con Windows. Discos, particiones, montaje y /etc/fstab
 ---
 
 ## Introducción al almacenamiento en Linux
@@ -46,7 +46,7 @@ En este esquema, `/srv/empresa` y `/srv/backups` podrían estar físicamente en 
 Otro ejemplo:
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/directorios-dispositivos.png){ width="90%" }
+  ![](./imgs/discos/directorios-dispositivos.png){ width="90%" }
   <figcaption>Esquema de sistema con 3 díscos extra montados</figcaption>
 </figure>
 
@@ -116,8 +116,13 @@ lsblk
 
 Este comando muestra un árbol con todos los dispositivos de almacenamiento. Una salida típica podría ser:
 
+<!-- CAPTURA: salida de lsblk en srvsergio-lnx recién instalado: sda de 25 GB con sda3 que contiene ubuntu--vg-ubuntu--lv montado en /, y sr0 -->
+!!!warning "PENDIENTE (profesor): captura `lsblk-inicial.png`"
+
+    Falta hacer esta captura con Ubuntu Server 26.04 (instalado con LVM) y guardarla en `imgs/discos/`. Sustituye a la antigua `lsblk_1.png`, que no muestra LVM. Borrad este aviso al ponerla.
+
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/lsblk_1.png){ width="90%" }
+  ![](./imgs/discos/lsblk-inicial.png){ width="90%" }
   <figcaption>Ver los discos disponibles</figcaption>
 </figure>
 
@@ -128,72 +133,64 @@ Este comando muestra un árbol con todos los dispositivos de almacenamiento. Una
 - `TYPE`: tipo (disk=disco completo, part=partición, lvm=volumen LVM)
 - `MOUNTPOINTS`: dónde está montado actualmente (si está montado)
 
-En este ejemplo vemos:
+En nuestro servidor vemos:
 
-- `sda`: disco principal de 25GB con tres particiones, la tercera montada en `/` (raíz del sistema)
-- `sr0`: Unidad de CD, que no tiene contenido y no esta montada
+- `sda`: el disco principal de 25 GB, con varias particiones. Como en la instalación elegimos LVM, la raíz del sistema (`/`) no está directamente en una partición, sino en el volumen lógico `ubuntu--vg-ubuntu--lv` (tipo `lvm`), que vive dentro de la última partición de `sda`. Veremos LVM en detalle en el apartado siguiente.
+- `sr0`: la unidad de CD/DVD, sin montar.
 
-Un disco que aparece sin "MOUNTPOINTS" no está montado, lo que significa que aunque el sistema lo detecta, todavía no podemos acceder a su contenido.
+Un disco que aparece sin `MOUNTPOINTS` no está montado: el sistema lo detecta, pero todavía no podemos acceder a su contenido.
 
 ## Práctica: añadir y preparar un disco nuevo
 
 Vamos a realizar el proceso completo de añadir un disco nuevo a nuestro servidor, prepararlo y hacerlo accesible mediante montaje.
 
-### Paso 1: Añadir un disco en VirtualBox
+!!!warning "Regla de oro de esta práctica"
 
-Con la máquina virtual completamente apagada, vamos a añadir un disco adicional.
+    Cada fase termina con una comprobación. Si el resultado no coincide, **parad**. En esta práctica hay dos errores que pueden dejarnos sin servidor: **formatear el disco equivocado** (el del sistema) y **un error en `/etc/fstab`**, que puede impedir que el sistema arranque. Por eso hacemos una instantánea antes de empezar.
 
-**Apagar la máquina virtual**:
+### Instantáneas de esta práctica
 
-Desde la terminal del servidor ejecutamos:
+| Instantánea | Cuándo se crea |
+|-------------|----------------|
+| `02-red-fija` | Al terminar el apartado de red (punto de partida) |
+| `03-disco-datos` | Al final de la Fase 6, con el disco montándose solo tras reiniciar |
+
+### Fase 1. Añadir un disco en VirtualBox
+
+Apagamos el servidor de forma ordenada:
 
 ```bash
 sudo poweroff
 ```
 
-El sistema se apagará de forma ordenada, cerrando todos los servicios correctamente.
+Con la máquina apagada, en **Configuración → Almacenamiento → Controladora: SATA**, añadimos un disco duro nuevo: **VDI**, **reservado dinámicamente**, de **5 GB**.
 
-**Añadir el disco en VirtualBox**:
-
-Con la VM apagada, en VirtualBox:
-
-1. Seleccionamos nuestra VM `SRVXXX_Linux`
-2. Click en **Configuración**
-3. Navegamos a **Almacenamiento**
-4. En **Controladora: SATA**, click en el icono de disco con `+` (Añadir disco duro)
-5. Click en **Crear**
-6. Configuramos el nuevo disco:
-   - Tipo: **VDI (VirtualBox Disk Image)**
-   - Almacenamiento: **Reservado dinámicamente**
-   - Tamaño: **5 GB**
-7. Click en **Crear** y luego en **Aceptar**
-
-### Paso 2: Verificar la detección del disco
-
-Iniciamos la máquina virtual y hacemos login con nuestro usuario inicial `admin`.
-
-Verificamos que el sistema ha detectado el nuevo disco:
+Arrancamos el servidor, nos conectamos (por consola o por `ssh`) y comprobamos que el sistema detecta el disco:
 
 ```bash
 lsblk
 ```
 
-Deberíamos ver algo similar a:
+!!!success "Resultado esperado"
 
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/lsblk_2.png){ width="90%" }
-  <figcaption>Nuevo disco `sdb2` instalado</figcaption>
-</figure>
+    Aparece un disco nuevo, `sdb`, de **5G**, de tipo `disk`, **sin particiones** y sin punto de montaje.
 
-El nuevo disco aparece como `sdb` de 5GB, sin particiones y sin montar. Está detectado por el sistema, pero todavía no podemos usarlo.
+!!!failure "Si no coincide"
 
-### Paso 3: Particionar el disco
+    - **No aparece ningún disco nuevo**: comprobad en VirtualBox que el disco está conectado a la controladora SATA de esta máquina.
+    - **El disco nuevo tiene otro nombre** (`sdc`, `vdb`...): no pasa nada, pero a partir de aquí usad **vuestro nombre** en lugar de `sdb` en todos los comandos.
 
-Aunque tenemos un disco de 5GB, el sistema operativo no puede usar directamente el disco completo. Primero debemos crear al menos una partición en él.
+!!!warning "Identificad el disco por su tamaño"
 
-Una **partición** es una división lógica de un disco. Podemos crear una única partición que ocupe todo el disco, o dividirlo en varias particiones más pequeñas. En nuestro caso, crearemos una única partición que use todo el espacio disponible.
+    Antes de particionar o formatear, aseguraos de que trabajáis con el disco de **5 GB sin particiones**. Si ejecutamos `fdisk` o `mkfs` sobre `sda`, **borraremos el sistema**.
 
-Utilizaremos la herramienta `fdisk` para particionar:
+### Fase 2. Particionar el disco
+
+Aunque tenemos un disco de 5 GB, el sistema no puede usarlo directamente: primero debemos crear al menos una partición.
+
+Una **partición** es una división lógica de un disco. Podemos crear una única partición que ocupe todo el disco, o dividirlo en varias. En nuestro caso, crearemos una única partición que use todo el espacio disponible.
+
+Utilizaremos la herramienta `fdisk`:
 
 ```bash
 sudo fdisk /dev/sdb
@@ -203,97 +200,76 @@ Este comando inicia un modo interactivo. Veremos un prompt `Command (m for help)
 
 **Secuencia de comandos a ejecutar**:
 
-1. Escribimos `n` (new - nueva partición) y pulsamos Enter
-2. Elegimos `p` (primary - partición primaria) y pulsamos Enter
+1. Escribimos `n` (*new*, nueva partición) y pulsamos Enter
+2. Elegimos `p` (*primary*, partición primaria) y pulsamos Enter
 3. Número de partición: pulsamos Enter para aceptar el valor por defecto (1)
 4. Primer sector: pulsamos Enter para aceptar el valor por defecto
 5. Último sector: pulsamos Enter para usar todo el espacio disponible
-6. Escribimos `w` (write - escribir cambios) y pulsamos Enter
+6. Escribimos `w` (*write*, escribir cambios) y pulsamos Enter
 
 La herramienta guardará los cambios y saldrá.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/fdisk_sdb.png){ width="90%" }
-  <figcaption>Particionando nuevo disco</figcaption>
+  ![](./imgs/discos/fdisk_sdb.png){ width="90%" }
+  <figcaption>Particionando el nuevo disco</figcaption>
 </figure>
 
-Verificamos que la partición se ha creado:
+Comprobamos:
 
 ```bash
-lsblk
+lsblk /dev/sdb
 ```
 
-Ahora veremos:
+!!!success "Resultado esperado"
 
+    Debajo de `sdb` aparece `sdb1`, de tipo `part`, que ocupa prácticamente los 5 GB del disco.
 
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/lsblk_3.png){ width="90%" }
-  <figcaption>Nuevo disco sdb particionado</figcaption>
-</figure>
+!!!failure "Si no coincide"
 
-Perfecto. Tenemos `sdb1`, una partición que ocupa los 5GB completos del disco `sdb`.
+    Si salimos de `fdisk` sin escribir `w`, no se guarda nada. Repetid la secuencia.
 
-### Paso 4: Crear un sistema de archivos
+### Fase 3. Crear un sistema de archivos
 
 La partición existe, pero está "vacía" a nivel lógico. Necesita un sistema de archivos para poder almacenar datos de forma organizada.
 
 El sistema de archivos es como el "índice" que permite al sistema operativo saber dónde está cada archivo, cómo se llama, qué permisos tiene, etc. Sin sistema de archivos, el disco sería simplemente un montón de bytes sin estructura.
 
-En Linux, el sistema de archivos más común es **ext4** (Fourth Extended Filesystem). Es maduro, estable, eficiente y ampliamente compatible.
+En Linux, el sistema de archivos más común es **ext4** (*Fourth Extended Filesystem*). Es maduro, estable, eficiente y ampliamente compatible.
 
-Creamos el sistema de archivos ext4 en nuestra partición:
+Creamos el sistema de archivos ext4 en nuestra partición (¡en `sdb1`, no en `sdb` ni en `sda`!):
 
 ```bash
 sudo mkfs.ext4 /dev/sdb1
 ```
 
-Este proceso formatea la partición y tarda unos segundos. Veremos una salida similar a:
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/mkfs_ntfs.png){ width="90%" }
+  ![](./imgs/discos/mkfs_ntfs.png){ width="90%" }
   <figcaption>Formateando la nueva partición</figcaption>
 </figure>
 
-La partición ahora tiene un sistema de archivos ext4 completamente funcional y listo para almacenar datos.
-
-### Paso 5: Crear el punto de montaje
-
-Antes de montar el disco, necesitamos decidir **dónde** queremos que aparezca en el árbol de directorios. Vamos a montarlo en `/srv/datos`, un lugar apropiado para datos de servicios del servidor.
-
-Primero verificamos si la carpeta `/srv` existe:
+Comprobamos el sistema de archivos y anotamos su **UUID**, que necesitaremos en la Fase 6:
 
 ```bash
-ls -ld /srv
+sudo blkid /dev/sdb1
 ```
 
-Si existe (lo cual es habitual), veremos:
+!!!success "Resultado esperado"
 
-```
-drwxr-xr-x 2 root root 4096 ... /srv
-```
+    Una línea con `UUID="..."` y `TYPE="ext4"`.
 
-Si no existiera, la crearíamos con `sudo mkdir /srv`.
+### Fase 4. Crear el punto de montaje y montar
 
-Ahora creamos la carpeta específica donde montaremos nuestro disco:
+Antes de montar el disco, necesitamos decidir **dónde** queremos que aparezca en el árbol de directorios. Vamos a montarlo en `/srv/datos`, un lugar apropiado para datos de servicios del servidor. La carpeta `/srv` ya existe en Ubuntu; creamos dentro el punto de montaje:
 
 ```bash
 sudo mkdir /srv/datos
-```
-
-Verificamos que se ha creado:
-
-```bash
 ls -l /srv/
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/mkdir_srv_datos.png){ width="90%" }
-  <figcaption>Preparando carpeta para montar unidad</figcaption>
+  ![](./imgs/discos/mkdir_srv_datos.png){ width="90%" }
+  <figcaption>Preparando la carpeta para montar la unidad</figcaption>
 </figure>
-
-La carpeta `/srv/datos` existe y está vacía. Este será nuestro punto de montaje.
-
-### Paso 6: Montar el disco
 
 Ahora conectamos la partición formateada a la carpeta que acabamos de crear:
 
@@ -301,194 +277,151 @@ Ahora conectamos la partición formateada a la carpeta que acabamos de crear:
 sudo mount /dev/sdb1 /srv/datos
 ```
 
-Este comando no muestra ninguna salida si todo va bien.
-
-Verificamos que el montaje se ha realizado correctamente:
+Este comando no muestra ninguna salida si todo va bien. Lo comprobamos con `df` (*disk free*), que muestra los sistemas de archivos montados y su espacio libre; la opción `-h` muestra los tamaños en formato legible (GB, MB...):
 
 ```bash
-df -h
+df -h /srv/datos
 ```
 
-El comando `df` (disk free) muestra todos los sistemas de archivos montados y su espacio disponible. La opción `-h` hace que los tamaños se muestren en formato legible (GB, MB, etc.).
-
-Al final de la lista deberíamos ver:
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/mount_sdb1.png){ width="90%" }
+  ![](./imgs/discos/mount_sdb1.png){ width="90%" }
   <figcaption>Unidad montada en la carpeta</figcaption>
 </figure>
 
+!!!success "Resultado esperado"
 
-Perfecto. Nuestro disco de 5GB está montado en `/srv/datos` y tiene aproximadamente 4.9GB disponibles (el sistema de archivos usa un poco de espacio para sus estructuras internas).
+    `/dev/sdb1` montado en `/srv/datos`, con algo menos de 5 GB de tamaño (el sistema de archivos usa una parte para sus estructuras internas).
 
-También podemos verificarlo con `lsblk`:
+### Fase 5. Probar el disco
 
-```bash
-lsblk
-```
-
-Ahora `sdb1` muestra su punto de montaje: `/srv/datos`.
-
-### Paso 7: Probar el disco
-
-Vamos a verificar que podemos crear y leer archivos en nuestro nuevo disco.
-
-Creamos un archivo de prueba:
+Creamos un archivo y una carpeta con contenido:
 
 ```bash
 sudo touch /srv/datos/prueba.txt
-```
-
-El comando `touch` crea un archivo vacío. Verificamos que se ha creado:
-
-```bash
-ls -l /srv/datos/
-```
-
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/ls_srv_datos_1.png){ width="90%" }
-  <figcaption>Contenido de la carpeta</figcaption>
-</figure>
-
-
-Vemos dos elementos:
-
-- `lost+found`: carpeta especial que ext4 crea automáticamente para recuperación de datos en caso de errores del sistema
-- `prueba.txt`: nuestro archivo de prueba
-
-Creamos también una carpeta y un archivo dentro con algo de contenido:
-
-```bash
 sudo mkdir /srv/datos/documentos
 echo "Archivo de prueba en disco adicional" | sudo tee /srv/datos/documentos/info.txt
-```
-
-Verificamos el contenido:
-
-```bash
+ls -l /srv/datos/
 cat /srv/datos/documentos/info.txt
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/discos/ls_srv_datos_2.png){ width="90%" }
+  ![](./imgs/discos/ls_srv_datos_2.png){ width="90%" }
   <figcaption>Contenido de la carpeta</figcaption>
 </figure>
 
+!!!success "Resultado esperado"
 
-Perfecto. El disco funciona correctamente y podemos leer y escribir datos en él.
+    En `/srv/datos` aparecen `lost+found`, `prueba.txt` y `documentos`, y `cat` muestra el texto de `info.txt`.
 
-### Paso 8: Montaje automático con /etc/fstab
+    `lost+found` es una carpeta especial que ext4 crea automáticamente para recuperar datos si hay errores en el sistema de archivos.
 
-Hay un problema importante: si reiniciamos el servidor ahora, el disco **no se montará automáticamente**. Después de cada reinicio, `/srv/datos` estaría vacío y tendríamos que volver a ejecutar `sudo mount /dev/sdb1 /srv/datos` manualmente.
+### Fase 6. Montaje automático con `/etc/fstab`
 
-Para que el disco se monte automáticamente cada vez que el sistema arranque, debemos añadir una entrada en el archivo `/etc/fstab`.
+Si reiniciamos ahora, el disco **no se montará automáticamente**: `/srv/datos` aparecería vacío y tendríamos que volver a montarlo a mano.
 
-El archivo `/etc/fstab` (file systems table - tabla de sistemas de archivos) contiene la lista de todos los sistemas de archivos que deben montarse automáticamente al inicio. Es uno de los archivos de configuración más importantes de Linux.
+Para que se monte en cada arranque lo añadimos a `/etc/fstab` (*file systems table*), el fichero que lista los sistemas de archivos que se montan al iniciar el sistema.
 
-**Siempre hacer backup antes de modificar fstab**:
+!!!warning "Un error en `/etc/fstab` puede impedir que el sistema arranque"
 
-Un error en este archivo puede impedir que el sistema arranque correctamente, así que es fundamental hacer una copia de seguridad antes de tocarlo:
+    Antes de tocarlo, haced una copia:
 
-```bash
-sudo cp /etc/fstab /etc/fstab.backup
-```
+    ```bash
+    sudo cp /etc/fstab /etc/fstab.backup
+    ```
 
-Si algo sale mal, podremos recuperar el archivo original desde esta copia.
+    Y tened a mano la instantánea `02-red-fija`.
 
-Editamos el archivo:
+!!!note "Por qué usamos el UUID y no `/dev/sdb1`"
+
+    Los nombres `sda`, `sdb`... **no son fijos**: dependen del orden en que el sistema detecta los discos. Si mañana añadimos otro disco (lo haremos en el apartado de LVM), nuestro disco de datos podría pasar a llamarse `sdc`, y una línea con `/dev/sdb1` montaría el disco equivocado o haría fallar el arranque. El **UUID** es un identificador único que se guarda en el propio sistema de archivos y no cambia.
+
+Editamos el fichero:
 
 ```bash
 sudo nano /etc/fstab
 ```
 
-Veremos algo similar a esto (puede variar según la instalación):
+Veremos las líneas que creó el instalador (la de `/`, la de `/boot` y la del fichero de intercambio, *swap*). **No las toquéis.** Nos desplazamos hasta el final y añadimos esta línea, con el UUID que anotamos en la Fase 3 (sin comillas):
 
 ```
-# /etc/fstab: static file system information.
-#
-# <file system> <mount point>   <type>  <options>       <dump>  <pass>
-UUID=abc-123-def... / ext4 defaults 0 1
-UUID=xyz-789-ghi... /boot ext4 defaults 0 2
-/swap.img none swap sw 0 0
+UUID=el-uuid-de-sdb1  /srv/datos  ext4  defaults,nofail  0  2
 ```
 
-Nos desplazamos hasta el final del archivo (con las flechas del teclado) y añadimos esta línea:
+!!!note "Explicación de cada campo (separados por espacios o tabuladores)"
 
-```
-/dev/sdb1  /srv/datos  ext4  defaults  0  2
-```
+    1. `UUID=...`: el sistema de archivos que se va a montar.
+    2. `/srv/datos`: punto de montaje.
+    3. `ext4`: tipo de sistema de archivos.
+    4. `defaults,nofail`: opciones de montaje. `defaults` usa las opciones por defecto (lectura/escritura, permitir ejecución...). `nofail` hace que, si el disco no está, el sistema arranque igualmente en lugar de detenerse con un error.
+    5. `0`: *dump*, copia automática con la herramienta `dump`. `0` = no.
+    6. `2`: orden de comprobación al arrancar. `0` = no comprobar, `1` = comprobar primero (solo para `/`), `2` = comprobar después.
 
-!!!info "**Explicación de cada campo** (separados por espacios o tabuladores):"
+!!!tip "No copiéis el UUID a mano"
 
-    1. `/dev/sdb1`: dispositivo a montar (nuestra partición)
-    2. `/srv/datos`: punto de montaje (dónde queremos que aparezca)
-    3. `ext4`: tipo de sistema de archivos
-    4. `defaults`: opciones de montaje (usa las opciones por defecto: lectura/escritura, permitir ejecución, etc.)
-    5. `0`: dump (backup automático con la herramienta dump). `0` = no hacer backup automático
-    6. `2`: orden de comprobación al arrancar. `0` = no comprobar, `1` = comprobar primero (solo para `/`), `2` = comprobar después
+    Si trabajamos por `ssh`, podemos copiar el UUID de la salida de `blkid` y pegarlo en `nano`. También podemos añadir la línea sin abrir el editor:
 
-Guardamos el archivo (`Ctrl+O`, `Enter`) y salimos del editor (`Ctrl+X`).
+    ```bash
+    echo "UUID=$(sudo blkid -s UUID -o value /dev/sdb1)  /srv/datos  ext4  defaults,nofail  0  2" | sudo tee -a /etc/fstab
+    ```
 
-**Verificar que no hay errores** (paso crítico):
+    Fijaos en el `-a` de `tee`: **añade** al final. Sin él, sobrescribiríamos el fichero completo.
 
-Antes de reiniciar, SIEMPRE debemos verificar que el archivo `/etc/fstab` es correcto. Un error tipográfico podría impedir que el sistema arranque.
+Guardamos (`Ctrl+O`, `Enter`) y salimos (`Ctrl+X`).
+
+**Comprobar antes de reiniciar** (paso crítico). Desmontamos el disco y pedimos al sistema que monte todo lo que hay en `/etc/fstab`:
 
 ```bash
+sudo systemctl daemon-reload
+sudo umount /srv/datos
 sudo mount -a
+df -h /srv/datos
 ```
 
-Este comando intenta montar todos los sistemas de archivos listados en `/etc/fstab`. Si hay algún error, nos lo mostrará inmediatamente. Si no muestra ningún mensaje, significa que todo está correcto.
+`systemctl daemon-reload` hace que systemd vuelva a leer `/etc/fstab`; si no lo hacemos, `mount -a` puede avisarnos de que systemd sigue usando la versión anterior. `mount -a` monta todo lo que esté en `/etc/fstab` y aún no esté montado: si hay un error en nuestra línea, nos lo dirá ahora y no en el siguiente arranque.
 
-Verificamos que el disco sigue montado correctamente:
+!!!success "Resultado esperado"
 
-```bash
-df -h | grep datos
-```
+    `mount -a` no muestra ningún error y `df -h /srv/datos` vuelve a mostrar el disco montado.
 
-```
-/dev/sdb1       4.9G   28K  4.6G   1% /srv/datos
-```
+!!!failure "Si `mount -a` da error"
 
-Perfecto.
+    **No reiniciéis.** Leed el mensaje (normalmente indica la línea de `/etc/fstab`), corregid la línea con `sudo nano /etc/fstab` y repetid la comprobación. Si no conseguís arreglarlo, restaurad la copia: `sudo cp /etc/fstab.backup /etc/fstab`.
 
 **Probar con un reinicio**:
-
-Ahora sí podemos reiniciar con confianza:
 
 ```bash
 sudo reboot
 ```
 
-El sistema se reiniciará. Esperamos unos 30 segundos y volvemos a conectarnos.
-
-Tras el reinicio, lo primero que hacemos es verificar que el disco se ha montado automáticamente:
+Tras el reinicio comprobamos que el disco se ha montado solo y que nuestros archivos siguen ahí:
 
 ```bash
-df -h | grep datos
-```
-
-Si vemos el disco montado, todo ha funcionado correctamente. El montaje automático está configurado.
-
-Verificamos también que nuestros archivos de prueba siguen ahí:
-
-```bash
+df -h /srv/datos
 ls -l /srv/datos/
 cat /srv/datos/documentos/info.txt
 ```
 
-Si vemos nuestros archivos, ¡perfecto! El disco está correctamente integrado en el sistema y persistirá tras reinicios.
+!!!success "Resultado esperado"
+
+    El disco aparece montado en `/srv/datos` y vemos `prueba.txt` y `documentos/info.txt`.
+
+!!!failure "Si el servidor no arranca o entra en modo de emergencia"
+
+    Restaurad la instantánea `02-red-fija` y repetid la práctica desde la Fase 1, revisando la línea de `/etc/fstab` antes de reiniciar.
+
+**Instantánea**: apagamos (`sudo poweroff`) y creamos la instantánea `03-disco-datos`, con la descripción `Disco de 5 GB montado en /srv/datos por UUID`.
 
 ## Permisos y propiedad de carpetas montadas
 
 Cuando montamos un disco, la carpeta raíz de ese disco pertenece por defecto al usuario `root`. Esto significa que los usuarios normales no pueden crear archivos en él sin usar `sudo`.
 
-Si queremos que un usuario específico (por ejemplo, nuestro usuario `admin`) pueda escribir libremente en `/srv/datos`, debemos cambiar la propiedad de la carpeta:
+Si queremos que un usuario específico (por ejemplo, nuestro usuario `sergio`) pueda escribir libremente en `/srv/datos`, debemos cambiar la propiedad de la carpeta:
 
 ```bash
-sudo chown admin:admin /srv/datos
+sudo chown sergio:sergio /srv/datos
 ```
 
-Este comando cambia el propietario y el grupo de `/srv/datos` a `admin`. A partir de ahora, el usuario `admin` puede crear y modificar archivos en esa carpeta sin necesidad de `sudo`.
+Este comando cambia el propietario y el grupo de `/srv/datos` a `sergio`. A partir de ahora, el usuario `sergio` puede crear y modificar archivos en esa carpeta sin necesidad de `sudo`.
 
 Verificamos el cambio:
 
@@ -497,7 +430,7 @@ ls -ld /srv/datos
 ```
 
 ```
-drwxr-xr-x 4 admin admin 4096 ... /srv/datos
+drwxr-xr-x 4 sergio sergio 4096 ... /srv/datos
 ```
 
 Ahora podemos crear archivos sin `sudo`:
@@ -508,10 +441,10 @@ ls -l /srv/datos/
 ```
 
 ```
--rw-r--r-- 1 admin admin    0 ... mi_archivo.txt
+-rw-r--r-- 1 sergio sergio    0 ... mi_archivo.txt
 ```
 
-El archivo pertenece a `admin` y lo hemos creado sin privilegios de superusuario.
+El archivo pertenece a `sergio` y lo hemos creado sin privilegios de superusuario.
 
 ## Desmontar un disco
 

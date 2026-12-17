@@ -113,12 +113,12 @@ Configuración necesaria para nuestro entorno ISCASOX:
 
 <!-- CAPTURA: Administrador de DNS del Windows Server, propiedades del servidor, pestaña Reenviadores con 1.1.1.1 -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/dns-reenviadores.png){ width="80%" }
+  ![](./imgs/desktop/dns-reenviadores.png){ width="80%" }
   <figcaption>Reenviador DNS configurado en el Windows Server</figcaption>
 </figure>
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/NetworkManager.png){ width="80%" }
+  ![](./imgs/desktop/NetworkManager.png){ width="80%" }
   <figcaption>Configuración de red por NetworkManager</figcaption>
 </figure>
 
@@ -458,7 +458,7 @@ nslookup DOMXXX.local
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/nslookup.png){ width="80%" }
+  ![](./imgs/desktop/nslookup.png){ width="80%" }
   <figcaption>Verificación de la resolución del dominio</figcaption>
 </figure>
 

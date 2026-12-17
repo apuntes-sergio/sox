@@ -1,148 +1,175 @@
 ---
 title: Instalación de Ubuntu Server
-description:  Gestión del dominio en Windows Server. Integración de Ubuntu 24.04 LTS en Dominio Windows Server
+description: Redes híbridas. Linux Server e integración básica con Windows. Instalación de Ubuntu Server 26.04 LTS en la red ISCASOX
 ---
 
 ## Instalación de Ubuntu Server
 
-### Preparación de la máquina virtual
+En el apartado anterior trabajamos con Ubuntu Desktop como equipo de usuario. Ahora vamos a montar un **servidor** Linux en nuestra red ISCASOX. Ubuntu Server no tiene entorno gráfico: todo lo haremos desde la terminal, primero en la propia consola de la máquina virtual y, a partir del siguiente apartado, por `ssh`.
 
-Vamos a crear una nueva máquina virtual en VirtualBox específicamente para Ubuntu Server. La configuración debe ser la siguiente:
+!!!warning "Regla de oro de este apartado"
 
-**Parámetros básicos**:
+    Cada fase termina con una comprobación. Si el resultado no coincide con el que se indica, **parad** y resolvedlo antes de seguir. Un error en la instalación que dejemos pasar aparecerá más tarde (en la red, en Samba o en el dominio) y será mucho más difícil de localizar.
 
-- Nombre: `SERVERXXX_Linux` (donde XXX es tu nombre)
-- Tipo: Linux
-- Versión: Ubuntu (64-bit)
-- Memoria RAM: 2048 MB (2 GB)
-- Procesadores: 2 CPUs
-- Disco duro: 25 GB (reservado dinámicamente)
+### Instantáneas de este apartado
 
-**Configuración de red**:
+| Instantánea | Cuándo se crea |
+|-------------|----------------|
+| `01-base-actualizada` | Al final de la Fase 4, con el servidor instalado, actualizado y comprobado |
 
-Para simplificar el montaje, vamos a usar una única tarjeta de red que conectará el servidor Linux directamente a la red de departamentos de nuestra empresa ISCASOX.
+### Datos de nuestro entorno
 
-Adaptador 1: Red interna `red_departamentos`. IP estática `192.168.100.5/24`. Esta red conecta con el Windows Server (`192.168.100.1`) y con todos los departamentos de la empresa (gestión, taller, comercial, desarrollo).
+En estos apuntes usamos los datos del entorno del profesor. Sustituid `sergio` por vuestro nombre y `XXX` por el valor que corresponda en vuestro entorno:
 
-Esta configuración es suficiente porque el Windows Server ya tiene salida a Internet y actúa como gateway. El servidor Linux podrá comunicarse con Internet a través del Windows Server.
+| Dato | Valor en estos apuntes |
+|------|------------------------|
+| Nombre de la máquina virtual | `SRVXXX_Linux` |
+| Nombre del servidor (hostname) | `srvsergio-lnx` (patrón `srvXXX-lnx`: minúsculas, sin guion bajo, **máximo 15 caracteres**) |
+| Usuario administrador local | `sergio` (vuestro nombre en minúsculas) |
+| Red | Red interna `red_departamentos`, `192.168.100.0/24` |
+| Windows Server (controlador de dominio, DNS y puerta de enlace) | `192.168.100.1` |
 
-**Añadir el ISO de instalación**:
+!!!note "Por qué el nombre del servidor no lleva guion bajo"
 
-Descarga Ubuntu Server 22.04 LTS desde la [página oficial de Ubuntu](https://releases.ubuntu.com/jammy/). En la configuración de la VM, en la sección Almacenamiento, añadid el archivo ISO descargado como disco óptico.
+    El nombre de la máquina virtual (`SRVXXX_Linux`) es solo una etiqueta de VirtualBox y puede llevar lo que queramos. El **hostname**, en cambio, es el nombre del equipo en la red: los nombres DNS solo admiten letras, números y guiones, y más adelante uniremos este servidor al dominio, donde el nombre de equipo no puede pasar de 15 caracteres. Por eso usamos `srvXXX-lnx` (en estos apuntes, `srvsergio-lnx`).
 
-### Proceso de instalación paso a paso
+---
 
-Una vez creada la máquina virtual, la iniciamos. Arrancará automáticamente desde el ISO y comenzará el instalador.
+## Fase 1. Crear la máquina virtual
 
-**Pantalla de idioma**: Seleccionamos **English**. Aunque sea en inglés, es más fácil buscar ayuda en Internet cuando aparecen mensajes en este idioma. Pulsamos Enter.
+Creamos una nueva máquina virtual en VirtualBox con estos valores:
 
-**Configuración del teclado**: 
+| Parámetro | Valor |
+|-----------|-------|
+| Nombre | `SRVXXX_Linux` |
+| Tipo y versión | Linux / Ubuntu (64-bit) |
+| Memoria RAM | 2048 MB (2 GB) |
+| Procesadores | 2 CPUs |
+| Disco duro | 25 GB (reservado dinámicamente) |
+| Tarjeta de red (Adaptador 1) | Red interna `red_departamentos` |
 
-Layout: **Spanish**
+Usamos una única tarjeta de red, conectada a la misma red interna que el Windows Server y los equipos de los departamentos. El Windows Server tiene salida a Internet y actúa como puerta de enlace, así que el servidor Linux saldrá a Internet a través de él.
 
-Variant: **Spanish**
+Durante la instalación la tarjeta recibirá una IP automática (DHCP), igual que hicimos con Ubuntu Desktop. La IP fija la configuraremos en el apartado siguiente, con Netplan.
 
-Navegamos con las flechas del teclado y seleccionamos con Enter. Pulsamos "Done" para continuar.
+**Imagen ISO**: descargad la ISO de **Ubuntu Server 26.04 LTS** desde la [página oficial de descargas de Ubuntu Server](https://ubuntu.com/download/server). En la configuración de la máquina, sección **Almacenamiento**, añadid el archivo ISO como disco óptico.
 
-**Tipo de instalación**: Dejamos seleccionado **Ubuntu Server** (es la opción por defecto). Pulsamos Done.
+!!!success "Resultado esperado"
 
-**Configuración de red**: 
+    La máquina `SRVXXX_Linux` aparece en VirtualBox con el adaptador 1 en **Red interna** → `red_departamentos` y la ISO de Ubuntu Server 26.04 montada.
 
-Aquí veremos la tarjeta de red que configuramos en VirtualBox. De momento tendrá configuración automática o sin configurar. No os preocupéis, esto lo arreglaremos después de la instalación. No tocamos nada y pulsamos Done.
+---
 
-**Configuración de proxy**: Dejamos el campo en blanco (no necesitamos proxy) y pulsamos Done.
+## Fase 2. Instalación paso a paso
 
-**Mirror de Ubuntu**: Dejamos la URL por defecto y pulsamos Done.
+Arrancamos la máquina virtual. Arrancará desde la ISO y aparecerá el instalador en modo texto. Nos movemos con las flechas y el tabulador, marcamos opciones con la barra espaciadora y confirmamos con Enter.
 
-**Configuración del almacenamiento**:
+**Idioma**: seleccionamos **English**. Aunque esté en inglés, es más fácil buscar ayuda en Internet cuando los mensajes de error aparecen en este idioma.
 
-Esta es una de las pantallas más importantes. Aquí decidimos cómo particionar el disco. Para esta instalación inicial vamos a usar el particionado automático. Más adelante añadiremos discos adicionales y configuraremos LVM manualmente.
+Si el instalador ofrece actualizarse a una versión más reciente, elegimos **Continue without updating**, para que todos trabajemos con el mismo instalador.
 
-Dejamos seleccionado **Use an entire disk** y **Set up this disk as an LVM group**. Pulsamos Done.
+**Teclado**: Layout **Spanish**, Variant **Spanish**. Pulsamos **Done**.
 
-Nos mostrará un resumen del particionado propuesto. Veremos algo como:
+**Tipo de instalación**: dejamos **Ubuntu Server** (la opción por defecto, no la versión *minimized*). La casilla de búsqueda de controladores de terceros la dejamos sin marcar. Pulsamos **Done**.
 
-```
-USED DEVICES
-ubuntu-lv     /     12.000G
-```
+**Red**: veremos la tarjeta `enp0s3` (o un nombre parecido) con una dirección obtenida por DHCP en la red `192.168.100.0/24`. No tocamos nada: la IP fija la pondremos después. Pulsamos **Done**.
 
-Pulsamos Done y nos preguntará si estamos seguros. Seleccionamos Continue para proceder.
+!!!failure "Si la tarjeta no recibe dirección"
 
-**Configuración de perfil**:
+    Si aparece como desactivada o sin dirección, el instalador no podrá descargar nada. Comprobad que el Windows Server está encendido y que el adaptador de la máquina está en la red interna `red_departamentos` (escrita exactamente igual). Podéis seguir con la instalación, pero tendréis que resolverlo antes de la Fase 4.
 
-Aquí configuramos el usuario administrador principal del sistema. Este usuario tendrá permisos para usar `sudo` y administrar el servidor.
+**Proxy**: lo dejamos en blanco y pulsamos **Done**.
 
-```
-Your name: Administrador
-Your server's name: SRVXXX_Linux  (XXX = tu nombre)
-Pick a username: admin
-Choose a password: (contraseña sencilla que recordéis)
-Confirm your password: (repetir contraseña)
-```
+**Mirror de Ubuntu**: dejamos la dirección por defecto. El instalador comprueba que puede llegar a él; cuando termine la comprobación, pulsamos **Done**.
 
-**IMPORTANTE**: Apuntad este usuario y contraseña en algún lugar seguro. Lo necesitaréis constantemente.
+**Almacenamiento**: dejamos marcadas **Use an entire disk** y **Set up this disk as an LVM group**. Pulsamos **Done**.
 
-**Configuración SSH**:
+El instalador muestra un resumen. Fijaos en el volumen `ubuntu-lv`, que se monta en `/`: no ocupa todo el disco de 25 GB, sino solo una parte, y el resto queda libre dentro del grupo de volúmenes. Es normal, y nos servirá para entender LVM más adelante. Pulsamos **Done** y confirmamos con **Continue**.
 
-SSH (Secure Shell) es el protocolo que usaremos para conectarnos remotamente al servidor desde Windows. Es absolutamente fundamental instalarlo.
+<figure markdown="span" align="center">
+  ![](./imgs/server/instalador-almacenamiento.png){ width="80%" }
+  <figcaption>Resumen del particionado con LVM</figcaption>
+</figure>
 
-Marcamos con la barra espaciadora la opción **Install OpenSSH server**. Dejamos desmarcado "Import SSH identity". Pulsamos Done.
-
-**Paquetes adicionales**: 
-
-El instalador nos ofrece instalar algunos paquetes populares. De momento no instalamos ninguno. Pulsamos Done sin marcar nada.
-
-**Instalación**: 
-
-Comenzará el proceso de instalación. Tardará varios minutos. Podemos ver el progreso en pantalla con mensajes como "Installing system", "Configuring apt", etc.
-
-**Reinicio**: 
-
-Cuando termine la instalación aparecerá un botón "Reboot Now". Pulsamos sobre él. Si nos pide que quitemos el medio de instalación, simplemente pulsamos Enter. El sistema se reiniciará automáticamente.
-
-### Primer acceso al sistema
-
-Tras el reinicio, aparecerá una pantalla de login en modo texto:
+**Perfil**: creamos el usuario administrador del servidor, que podrá usar `sudo`.
 
 ```
-Ubuntu 22.04.X LTS SRVXXX_Linux tty1
-
-SRVXXX_Linux login: _
+Your name: vuestro nombre
+Your server's name: srvsergio-lnx
+Pick a username: sergio
+Choose a password: contraseña sencilla de recordar
+Confirm your password: la misma contraseña
 ```
 
-Introducimos nuestras credenciales:
+!!!warning "Máximo 15 caracteres en el nombre del servidor"
+
+    Contad los caracteres antes de pulsar **Done**: `srvsergio-lnx` tiene 13. Si con vuestro nombre pasáis de 15, acortadlo (por ejemplo, `srvsergi-lnx` o vuestras iniciales). Comprobadlo vosotros: el nombre de equipo en Active Directory (nombre NetBIOS) admite como máximo 15 caracteres: un nombre más largo nos dará problemas cuando unamos el servidor al dominio.
+
+!!!tip "Apuntad el usuario y la contraseña"
+
+    Los necesitaréis constantemente: para iniciar sesión, para `sudo` y para conectaros por `ssh`.
+
+**Ubuntu Pro**: si aparece la pantalla para activar Ubuntu Pro, elegimos **Skip for now** y pulsamos **Continue**.
+
+**SSH**: marcamos con la barra espaciadora **Install OpenSSH server** y dejamos sin marcar la importación de claves. Pulsamos **Done**. Es imprescindible: en el siguiente apartado administraremos el servidor por `ssh`.
+
+**Paquetes adicionales (snaps)**: no marcamos ninguno. Pulsamos **Done**.
+
+**Instalación**: empieza la instalación y tarda varios minutos. Cuando termine aparecerá **Reboot Now**. Lo pulsamos; si nos pide retirar el medio de instalación, pulsamos Enter.
+
+---
+
+## Fase 3. Primer acceso y comprobación
+
+Tras el reinicio aparece el inicio de sesión en modo texto, con el nombre del servidor delante de `login:`. Escribimos nuestro usuario y nuestra contraseña. La contraseña no se ve al escribir; es normal.
+
+Si todo va bien, veremos el mensaje de bienvenida con la versión de Ubuntu y el **prompt**:
 
 ```
-login: admin
-password: (nuestra contraseña)
+sergio@srvsergio-lnx:~$
 ```
 
-La contraseña no se ve al escribir, es una medida de seguridad. Es completamente normal.
+El prompt nos da información importante:
 
-Si todo va bien, veremos la pantalla de bienvenida y el prompt del sistema:
+- **sergio**: el usuario con el que estamos trabajando
+- **srvsergio-lnx**: el nombre del servidor
+- **~**: estamos en nuestra carpeta personal (`/home/sergio`)
+- **$**: somos un usuario normal (no root). Si fuéramos root, aparecería `#`
 
+Comprobamos que partimos de una base correcta:
+
+```bash
+lsb_release -d
+hostname
+ip -4 -br addr
+ip route
+ping -c 2 192.168.100.1
 ```
-Welcome to Ubuntu 22.04.X LTS (GNU/Linux 5.15.0-XX-generic x86_64)
 
- * Documentation:  https://help.ubuntu.com
- * Management:     https://landscape.canonical.com
- * Support:        https://ubuntu.com/advantage
+<figure markdown="span" align="center">
+  ![](./imgs/server/comprobacion-base.png){ width="80%" }
+  <figcaption>Comprobación del servidor recién instalado</figcaption>
+</figure>
 
-Last login: ...
-admin@SRVXXX_Linux:~$ _
-```
+!!!success "Resultado esperado"
 
-Este es el **prompt** de Linux. Nos proporciona información importante:
+    - `lsb_release -d` indica Ubuntu 26.04 LTS.
+    - `hostname` devuelve vuestro nombre de servidor (`srvsergio-lnx`).
+    - La interfaz (`enp0s3` o similar) tiene una IP `192.168.100.x/24` obtenida por DHCP.
+    - Existe una ruta `default via 192.168.100.1`.
+    - El ping al Windows Server responde.
 
-- **admin**: el usuario con el que estamos trabajando
-- **SRVXXX_Linux**: nombre del servidor
-- **~**: indica que estamos en nuestra carpeta personal (`/home/admin`)
-- **$**: símbolo que indica que somos un usuario normal (no root). Si fuéramos root, aparecería `#`
+!!!failure "Si no coincide"
+
+    - **Nombre incorrecto o con guion bajo**: no lo arregléis ahora; lo corregiremos en el apartado de Netplan con `hostnamectl`.
+    - **Sin IP o sin ruta por defecto**: revisad el adaptador de VirtualBox (red interna `red_departamentos`) y que el Windows Server está encendido. Sin red no podréis hacer la Fase 4.
+    - **Hay IP y ruta, pero el ping no responde**: comprobad que el Windows Server tiene la IP `192.168.100.1` en su tarjeta de la red interna.
+
+El nombre de la interfaz (`enp0s3`, `ens33`, `eth0`...) depende del hardware virtual. Anotad el vuestro: lo usaremos al configurar Netplan.
 
 ### Comandos básicos para orientarnos
 
-Vamos a ejecutar algunos comandos básicos para familiarizarnos con el sistema y verificar que todo funciona correctamente.
+Antes de seguir, nos familiarizamos con la terminal.
 
 **Ver en qué directorio estamos**:
 
@@ -150,9 +177,7 @@ Vamos a ejecutar algunos comandos básicos para familiarizarnos con el sistema y
 pwd
 ```
 
-Resultado: `/home/admin`
-
-Este comando significa "Print Working Directory" (imprimir directorio de trabajo). Siempre nos dice dónde estamos en el árbol de directorios.
+Resultado: `/home/sergio`. Significa *Print Working Directory* y siempre nos dice dónde estamos en el árbol de directorios.
 
 **Listar archivos del directorio actual**:
 
@@ -160,7 +185,7 @@ Este comando significa "Print Working Directory" (imprimir directorio de trabajo
 ls
 ```
 
-Probablemente no veamos nada porque el directorio está vacío al ser recién creado.
+Probablemente no veamos nada, porque la carpeta personal está recién creada.
 
 **Listar archivos con detalles**:
 
@@ -168,7 +193,7 @@ Probablemente no veamos nada porque el directorio está vacío al ser recién cr
 ls -la
 ```
 
-La opción `-l` muestra formato largo con permisos, propietario, tamaño y fecha. La opción `-a` muestra también archivos ocultos (los que empiezan por punto).
+La opción `-l` muestra el formato largo (permisos, propietario, tamaño y fecha). La opción `-a` muestra también los archivos ocultos (los que empiezan por punto).
 
 **Ver información del sistema**:
 
@@ -176,63 +201,58 @@ La opción `-l` muestra formato largo con permisos, propietario, tamaño y fecha
 uname -a
 ```
 
-Muestra información sobre el kernel: versión, arquitectura, nombre del host, etc.
+Muestra información sobre el kernel: versión, arquitectura, nombre del equipo, etc.
 
-**Ver información de red**:
+---
 
-```bash
-ip addr
-```
+## Fase 4. Actualizar el sistema
 
-Este comando es fundamental. Muestra todas las interfaces de red. Deberíamos ver algo similar a:
-
-```
-1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
-    inet 127.0.0.1/8 scope host lo
-
-2: enp0s3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    inet 192.168.10.X/24 brd 192.168.10.255 scope global dynamic enp0s3
-```
-
-Aquí vemos:
-
-- `lo`: interfaz de loopback local (siempre presente)
-- `enp0s3`: nuestra interfaz de red (puede que aún sin configurar o con IP temporal)
-
-El nombre exacto (`enp0s3`, `eth0`, `ens33`, etc.) puede variar según la configuración de VirtualBox y el hardware virtualizado.
-
-**Actualizar el sistema**:
-
-Es buena práctica actualizar el sistema recién instalado para tener todas las últimas correcciones de seguridad:
+Actualizamos el servidor recién instalado para tener las últimas correcciones de seguridad:
 
 ```bash
 sudo apt update
-```
-
-La primera vez que usamos `sudo` nos pedirá la contraseña de nuestro usuario `admin`. La escribimos (no se verá nada al escribir, es normal por seguridad) y pulsamos Enter.
-
-Este comando actualiza la lista de paquetes disponibles desde los repositorios.
-
-```bash
 sudo apt upgrade -y
 ```
 
-Este comando instala las actualizaciones disponibles. El parámetro `-y` responde automáticamente "yes" a todas las preguntas de confirmación.
+La primera vez que usamos `sudo` nos pide nuestra contraseña. `apt update` actualiza la lista de paquetes disponibles y `apt upgrade` instala las actualizaciones; el parámetro `-y` responde automáticamente que sí a las confirmaciones. Puede tardar varios minutos.
 
-Puede tardar varios minutos. Es normal. Esperamos pacientemente a que termine.
+!!!success "Resultado esperado"
 
-### Qué es sudo
+    `apt update` termina sin errores y `apt upgrade` instala las actualizaciones (o indica que no hay ninguna pendiente).
 
-En Linux, las tareas de administración del sistema requieren permisos de **root** (el superusuario, equivalente a "Administrador" en Windows).
+!!!failure "Si `apt update` no puede descargar"
 
-Por razones de seguridad, no trabajamos directamente como root. En su lugar, usamos el comando `sudo` (que significa "SuperUser DO") delante de comandos que requieren permisos elevados.
+    Si aparecen errores del tipo `Temporary failure resolving` o `Could not connect`, el servidor no llega a Internet. Comprobad en el Windows Server que el DNS tiene configurado el **reenviador** y que el servidor da salida a Internet a la red `red_departamentos`, igual que hicimos con Ubuntu Desktop. No sigáis hasta que funcione.
+
+Si al terminar se indica que hace falta reiniciar (por ejemplo, porque se ha actualizado el kernel), reiniciamos:
+
+```bash
+sudo reboot
+```
+
+### Instantánea
+
+Con el servidor instalado, actualizado y comprobado, apagamos la máquina (`sudo poweroff`) y creamos la instantánea:
+
+1. En VirtualBox, **Máquina → Tomar instantánea**
+2. Nombre: `01-base-actualizada`
+3. Descripción (opcional): `Ubuntu Server 26.04 instalado y actualizado, red DHCP OK`
+
+A partir de aquí, si algo se rompe en los siguientes apartados, podremos volver a este punto sin repetir la instalación.
+
+---
+
+## Qué es sudo
+
+En Linux, las tareas de administración requieren permisos de **root** (el superusuario, equivalente al Administrador en Windows).
+
+Por seguridad, no trabajamos directamente como root. En su lugar, escribimos `sudo` (*SuperUser DO*) delante de los comandos que necesitan permisos elevados.
 
 Cuando usamos `sudo`, el sistema:
 
-1. Nos pide la contraseña de nuestro usuario actual
-2. Verifica que nuestro usuario tiene permisos para usar sudo
+1. Nos pide la contraseña de nuestro usuario
+2. Comprueba que nuestro usuario tiene permiso para usar `sudo`
 3. Ejecuta el comando con privilegios de root
-4. Registra la acción en los logs del sistema
+4. Registra la acción en los registros del sistema
 
-La primera vez que usamos `sudo` en una sesión pide contraseña. Durante los siguientes 15 minutos no volverá a pedirla (por comodidad). Después de ese tiempo, volverá a solicitarla.
-
+Después de introducir la contraseña, durante unos minutos no vuelve a pedirla en esa misma terminal.

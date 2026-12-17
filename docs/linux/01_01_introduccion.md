@@ -8,7 +8,7 @@ description: Gestión de sistemas Linux. Integración de Ubuntu Desktop y Server
 Hasta ahora hemos trabajado exclusivamente con Windows Server. Hemos montado un dominio, compartido recursos y aplicado directivas en un entorno completamente Microsoft. Sin embargo, cuando visitéis empresas medianas o grandes, os daréis cuenta de que lo habitual es encontrar **Windows y Linux trabajando juntos**. A esto se le llama una **red heterogénea**.
 
 <figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/redes_heterogenea.png){ width="70%"}
+  ![Image title](./imgs/redes_heterogenea.png){ width="70%"}
   <figcaption>Esquema de redes heterogéneas</figcaption>
 </figure>
 

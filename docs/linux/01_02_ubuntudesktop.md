@@ -94,7 +94,7 @@ Antes de comenzar la instalación, tened en cuenta estos puntos específicos par
     Se cambia en **Configuración → Pantalla → Pantalla → Controlador gráfico**. Si no veis ese desplegable, activad el modo **Experto** en la parte superior de la ventana de configuración.
 
     <figure markdown="span" align="center">
-      ![](./imgs/ubuntu/desktop/virtualbox-pantalla.png){ width="80%" }
+      ![](./imgs/desktop/virtualbox-pantalla.png){ width="80%" }
       <figcaption>Configuración gráfica de la máquina virtual</figcaption>
     </figure>
 
@@ -119,7 +119,7 @@ Elegid una contraseña sencilla de recordar (estamos en un entorno de laboratori
     En la pantalla donde se pide el nombre y el usuario, el instalador ofrece una casilla para unir el equipo a un dominio de Active Directory. **No la marquéis**. Haremos la unión manualmente más adelante, para entender cada paso, y en algunas versiones del instalador esta opción se ha llegado a quedar colgada.
 
     <figure markdown="span" align="center">
-      ![](./imgs/ubuntu/desktop/instalador-usuario.png){ width="80%" }
+      ![](./imgs/desktop/instalador-usuario.png){ width="80%" }
       <figcaption>Datos del equipo y del usuario. La casilla de Active Directory se deja sin marcar</figcaption>
     </figure>
 
@@ -244,7 +244,7 @@ Ahora, desde el menú de VirtualBox (la ventana donde se ejecuta la máquina vir
 Esto "inserta" un CD virtual en la máquina virtual con los archivos de instalación. Ubuntu detectará automáticamente el CD y si pulsamos el simbolo del disco en el dock lateral, abrirá en el administrador de archivos el contenido del discos y podemos instalar los guest additions simplemente haciendo clic en (2) **Ejecutar programa**.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/guest-additions-1.png){ width="80%" }
+  ![](./imgs/desktop/guest-additions-1.png){ width="80%" }
   <figcaption>Inserción de de imagen CD Guest Additions</figcaption>
 </figure>
 
@@ -255,7 +255,7 @@ sudo ./VBoxLinuxAdditions.run
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/guest-additions-2.png){ width="80%" }
+  ![](./imgs/desktop/guest-additions-2.png){ width="80%" }
   <figcaption>Comando instalación Guest Additions</figcaption>
 </figure>
 
@@ -286,7 +286,7 @@ systemctl status vboxadd --no-pager | head -5
     El estado debe ser `active (exited)`. Es normal que diga "exited": el servicio carga los módulos y termina.
 
     <figure markdown="span" align="center">
-      ![](./imgs/ubuntu/desktop/vboxadd-status.png){ width="80%" }
+      ![](./imgs/desktop/vboxadd-status.png){ width="80%" }
       <figcaption>Comprobación del servicio vboxadd</figcaption>
     </figure>
 
@@ -344,7 +344,7 @@ Con el sistema actualizado, las Guest Additions funcionando y el inicio de sesi�
 
     <!-- CAPTURA: ventana de VirtualBox con la instantánea 01-base-actualizada creada (panel de Instantáneas) -->
     <figure markdown="span" align="center">
-      ![](./imgs/ubuntu/desktop/instantanea-base.png){ width="80%" }
+      ![](./imgs/desktop/instantanea-base.png){ width="80%" }
       <figcaption>Instantánea de la máquina base</figcaption>
     </figure>
 
@@ -675,7 +675,7 @@ conky &
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/conky.png){ width="80%" }
+  ![](./imgs/desktop/conky.png){ width="80%" }
   <figcaption>Ejecución de conky</figcaption>
 </figure>
 

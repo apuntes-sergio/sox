@@ -1,18 +1,19 @@
 ---
 title: Gestión de almacenamiento con LVM
-description:  Redes híbridas. Linux Server e integración básica con Windows. 
+description: Redes híbridas. Linux Server e integración básica con Windows. Volúmenes físicos, grupos y volúmenes lógicos con LVM
 ---
 
 ## Qué es LVM y por qué usarlo
 
 **LVM** (Logical Volume Manager) es un sistema de gestión de almacenamiento que añade una capa de abstracción entre los discos físicos y el sistema de archivos. Esta abstracción nos proporciona una flexibilidad extraordinaria que no existe con las particiones tradicionales.
 
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lvm-LogialVolumeManager.png){ width="60%" }
-</figure>
-
 
 ### Comparación: Particiones tradicionales vs LVM
+
+<figure markdown="span" align="center">
+  ![](./imgs/lvm/lvm-LogialVolumeManager.png){ width="60%" }
+</figure>
+
 
 **Con particiones tradicionales**:
 
@@ -48,7 +49,7 @@ En Windows Server existe algo similar llamado **Storage Spaces** o **Espacios de
 LVM funciona con tres niveles jerárquicos que debemos entender claramente:
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lvm-diagram-linux-training-academy.webp){ width="90%" }
+  ![](./imgs/lvm/lvm-diagram-linux.png){ width="90%" }
   <figcaption>Niveles jerárquicos de LVM</figcaption>
 </figure>
 
@@ -78,7 +79,7 @@ Es el "volumen" que usaremos realmente. Los LV se crean dentro de un VG, tomando
 Por ejemplo, de nuestros 30GB totales del VG, podemos crear:
 - Un LV de 15GB para datos de empresa
 - Un LV de 10GB para carpetas de usuarios
-- Un LV de 5GB para backups
+- Un LV de 5GB para datos compartidos
 
 !!! note "Comandos principales:"
     - `lvcreate`: crea un nuevo volumen lógico
@@ -86,7 +87,7 @@ Por ejemplo, de nuestros 30GB totales del VG, podemos crear:
 
 **Diagrama conceptual**:
 
-Em el siguiente esquema podemos ver como unimos 3 discos de 10GB en un Grupo de Volúmenes (VG) de 60GB y posteriormente lo distribuimos en 3 volúmenes lógicos de diferentes capacidades que asignamos a diferentes ubicaciones
+En el siguiente esquema podemos ver cómo unimos 3 discos de 10 GB en un grupo de volúmenes (VG) de 30 GB y después lo repartimos en 3 volúmenes lógicos de distintas capacidades, que montamos en distintas carpetas.
 
 ```
 Discos físicos:  [Disco 10GB] [Disco 10GB] [Disco 10GB]
@@ -97,165 +98,99 @@ Discos físicos:  [Disco 10GB] [Disco 10GB] [Disco 10GB]
                                 ↓
                 ┌───────────────┴───────────────┐
                 ↓               ↓               ↓
-        [LV: lv_empresa]  [LV: lv_usuarios]  [LV: lv_backup]
+        [LV: lv_empresa]  [LV: lv_usuarios]  [LV: lv_compartido]
             15GB              10GB              5GB
                 ↓               ↓               ↓
-          /srv/empresa    /srv/usuarios    /srv/backup
+          /srv/empresa    /srv/usuarios    /srv/compartido
 ```
 
 y teniendo en cuenta los comandos asociados tenemos el siguiente esquema:
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lvm-esquema-comandos.png){ width="90%" }
+  ![](./imgs/lvm/lvm-esquema-comandos.png){ width="90%" }
   <figcaption>Esquema conceptual: Comandos</figcaption>
 </figure>
 
 
-## Añadir discos a la máquina virtual
+## Práctica: crear una estructura LVM
 
-Antes de poder trabajar con LVM, necesitamos añadir discos adicionales a nuestra máquina virtual. Vamos a añadir tres discos de 10GB cada uno.
+!!!warning "Regla de oro de esta práctica"
 
-**Apagar la máquina virtual**:
+    Cada fase termina con una comprobación. Si el resultado no coincide, **parad**. El error más grave en esta práctica es **usar un disco equivocado**: `pvcreate` sobre el disco de datos del apartado anterior (`sdb`) o sobre el del sistema (`sda`) destruye su contenido.
 
-Desde la terminal del servidor ejecutamos:
+### Instantáneas de esta práctica
+
+| Instantánea | Cuándo se crea |
+|-------------|----------------|
+| `03-disco-datos` | Al terminar el apartado anterior (punto de partida, con el disco de 5 GB en `/srv/datos`) |
+| `04-lvm` | Al final de la Fase 5, con los tres volúmenes lógicos montándose solos tras reiniciar |
+
+### Fase 1. Añadir tres discos
+
+Apagamos el servidor:
 
 ```bash
 sudo poweroff
 ```
 
-El sistema se apagará de forma ordenada, cerrando todos los servicios correctamente.
+Con la máquina apagada, en **Configuración → Almacenamiento → Controladora: SATA**, añadimos **tres discos nuevos** de **10 GB**, VDI y reservados dinámicamente, igual que hicimos con el disco de 5 GB. El disco de 5 GB del apartado anterior **se queda** donde está.
 
-**Añadir 3 discos en VirtualBox**:
-
-Con la VM completamente apagada (no pausada, apagada), en VirtualBox:
-
-1. Seleccionamos nuestra VM `SRVXXX_Linux`
-2. Click en **Configuración**
-3. Navegamos a la sección **Almacenamiento**
-4. En el controlador **Controladora: SATA**, hacemos click en el icono de disco con el símbolo `+` (Añadir disco duro)
-5. Click en **Crear**
-6. Configuramos el nuevo disco:
-   - Tipo de archivo: **VDI (VirtualBox Disk Image)**
-   - Almacenamiento: **Reservado dinámicamente** (solo usa espacio real cuando se escribe en él)
-   - Tamaño: **10 GB**
-   - Nombre: dejamos el sugerido (VirtualBox le pondrá un nombre automático)
-7. Click en **Crear**
-8. Repetimos todo el proceso 2 veces más para tener un total de **3 discos nuevos de 10GB**
-
-Al finalizar, en la sección de almacenamiento de la controladora SATA deberíamos ver:
-
-- `SRVXXX_Linux.vdi` (disco principal del sistema, 25GB)
-- `SRVXXX_Linux_1.vdi` (disco adicional 1, 10GB)
-- `SRVXXX_Linux_2.vdi` (disco adicional 2, 10GB)
-- `SRVXXX_Linux_3.vdi` (disco adicional 3, 10GB)
-
-Hacemos click en **Aceptar** para guardar todos los cambios.
-
-**Iniciar la VM y verificar discos**:
-
-Iniciamos la máquina virtual normalmente y hacemos login con nuestro usuario `admin`.
-
-Verificamos que el sistema ha detectado los nuevos discos:
+Arrancamos el servidor y comprobamos los discos:
 
 ```bash
 lsblk
 ```
 
-Este comando lista todos los dispositivos de bloque (discos) disponibles en el sistema. Deberíamos ver algo similar a:
-
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lsblk_1.png){ width="90%" }
-  <figcaption>Vista de 3 nuevos discos</figcaption>
+  ![](./imgs/lvm/lsblk-discos-lvm.png){ width="90%" }
+  <figcaption>Los tres discos nuevos junto al disco del sistema y al de datos</figcaption>
 </figure>
 
+!!!success "Resultado esperado"
 
-**Interpretación de la salida**:
+    - `sda`: el disco del sistema (25 GB), con el volumen `ubuntu--vg-ubuntu--lv` montado en `/`.
+    - `sdb`: el disco de datos del apartado anterior (5 GB), con `sdb1` montada en `/srv/datos`.
+    - `sdc`, `sdd` y `sde`: los tres discos nuevos de **10G**, **sin particiones** y sin montar.
+    - `sr0`: la unidad de CD/DVD.
 
-- `sda`: nuestro disco principal (25GB) donde ya está instalado Ubuntu. Vemos sus particiones (`sda1`, `sda2`, `sda3`)
-- `sdb`, `sdc`, `sdd`: los tres discos nuevos de 10GB que acabamos de añadir. Aparecen sin particiones ni formato, completamente vírgenes.
-- `sr0`: es el disco magnético: Disquete.
+!!!failure "Si no coincide"
 
-**Nota importante**: Los nombres de los discos (`sda`, `sdb`, etc.) pueden variar ligeramente según la configuración. En algunos sistemas pueden aparecer como `vda`, `vdb`, etc. Lo importante es identificar visualmente los tres discos de 10GB que acabamos de añadir.
+    Los nombres dependen del orden en que el sistema detecta los discos. Si vuestros discos nuevos tienen otros nombres, **usad los vuestros** en todos los comandos de este apartado. Identificadlos siempre por el tamaño (10G) y porque no tienen particiones. Gracias a que en el apartado anterior usamos el UUID en `/etc/fstab`, `/srv/datos` debe seguir montado aunque cambien los nombres: comprobadlo con `df -h /srv/datos`.
 
-## Crear la estructura LVM paso a paso
+### Fase 2. Crear los volúmenes físicos (PV) y el grupo (VG)
 
-Ahora vamos a crear nuestra estructura LVM completa, nivel por nivel, de forma muy detallada.
-
-### Paso 1: Crear Physical Volumes (PVs)
-
-El primer paso es convertir nuestros tres discos físicos en volúmenes físicos que LVM pueda gestionar:
+Convertimos los tres discos nuevos en volúmenes físicos que LVM pueda gestionar:
 
 ```bash
-sudo pvcreate /dev/sdb 
-sudo pvcreate /dev/sdc 
-sudo pvcreate /dev/sdd 
+sudo pvcreate /dev/sdc /dev/sdd /dev/sde
 ```
 
-Deberíamos ver una confirmación para cada disco:
-
-```
-  Physical volume "/dev/sdb" successfully created.
-  Physical volume "/dev/sdc" successfully created.
-  Physical volume "/dev/sdd" successfully created.
-```
-
-Verificamos que se han creado correctamente:
+Veremos una confirmación por cada disco (`Physical volume "/dev/sdc" successfully created.`). Lo comprobamos:
 
 ```bash
 sudo pvs
 ```
 
-La salida mostrará:
+!!!success "Resultado esperado"
 
+    - `/dev/sda3` (o la partición del sistema que corresponda): el PV que creó el instalador, dentro del grupo `ubuntu-vg`.
+    - `/dev/sdc`, `/dev/sdd` y `/dev/sde`: nuestros tres PV nuevos, con la columna `VG` vacía (todavía no pertenecen a ningún grupo) y `PFree` de unos 10 GB cada uno.
 
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lsblk_2.png){ width="90%" }
-  <figcaption>Vista de 3 nuevos discos como PV</figcaption>
-</figure>
-
-**Interpretación**:
-
-- `/dev/sda3`: el PV que se creó automáticamente durante la instalación para el sistema
-- `/dev/sdb`, `/dev/sdc`, `/dev/sdd`: nuestros tres PVs nuevos, todavía sin asignar a ningún VG (columna VG vacía)
-- La columna `PFree` muestra que los 10GB de cada disco están completamente disponibles
-
-### Paso 2: Crear Volume Group (VG)
-
-Ahora agrupamos nuestros tres PVs en un único grupo llamado `vg_datos`:
+Ahora agrupamos los tres PV en un único grupo llamado `vg_datos`:
 
 ```bash
-sudo vgcreate vg_datos /dev/sdb /dev/sdc /dev/sdd
-```
-
-Confirmación:
-
-```
-  Volume group "vg_datos" successfully created
-```
-
-Verificamos el grupo creado:
-
-```bash
+sudo vgcreate vg_datos /dev/sdc /dev/sdd /dev/sde
 sudo vgs
 ```
 
-Salida:
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lsblk_3.png){ width="90%" }
-  <figcaption>Vista de 3 nuevos discos como un único VG</figcaption>
+  ![](./imgs/lvm/lsblk_3.png){ width="90%" }
+  <figcaption>Los tres discos nuevos como un único VG</figcaption>
 </figure>
 
+!!!success "Resultado esperado"
 
-
-**Interpretación**:
-
-- `vg_datos`: nuestro nuevo grupo de volúmenes
-- `#PV`: 3 (contiene 3 volúmenes físicos)
-- `#LV`: 0 (todavía no hemos creado volúmenes lógicos dentro)
-- `VSize`: ~30GB (10GB × 3 discos, menos un pequeño espacio para metadatos de LVM)
-- `VFree`: ~30GB (todo el espacio está disponible)
+    `vg_datos` con `#PV` = 3, `#LV` = 0 y un tamaño (`VSize`) y espacio libre (`VFree`) de casi 30 GB (LVM reserva un pequeño espacio en cada disco para sus metadatos).
 
 Podemos ver más detalles con:
 
@@ -263,442 +198,287 @@ Podemos ver más detalles con:
 sudo vgdisplay vg_datos
 ```
 
-Esto muestra información completa sobre el grupo, incluyendo el tamaño exacto de las unidades de asignación (PE - Physical Extents), cuántas hay libres, etc.
+Muestra, entre otras cosas, el tamaño de las unidades de asignación (**PE**, *Physical Extents*) y cuántas quedan libres. Lo necesitaremos enseguida.
 
-### Paso 3: Crear Logical Volumes (LVs)
+### Fase 3. Crear los volúmenes lógicos (LV)
 
-Ahora creamos tres volúmenes lógicos dentro de `vg_datos`. Estos serán los "discos virtuales" que montaremos y usaremos realmente.
+Creamos tres volúmenes lógicos dentro de `vg_datos`. Son los "discos virtuales" que formatearemos y montaremos.
 
-**Volumen para datos de empresa (15GB)**:
+**Volumen para datos de empresa (15 GB)**:
 
 ```bash
 sudo lvcreate -L 15G -n lv_empresa vg_datos
 ```
 
-**Explicación del comando**:
-
 - `-L 15G`: tamaño del volumen (15 gigabytes)
 - `-n lv_empresa`: nombre del volumen lógico
 - `vg_datos`: grupo de volúmenes donde se crea
 
-Confirmación:
-
-```
-  Logical volume "lv_empresa" created.
-```
-
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lvcreate_1.png){ width="90%" }
-  <figcaption>Creación de un volumen lógico de 15 GB</figcaption>
-</figure>
-
-
-**Volumen para carpetas de usuarios (10GB)**:
+**Volumen para carpetas de usuarios (10 GB)**:
 
 ```bash
 sudo lvcreate -L 10G -n lv_usuarios vg_datos
 ```
 
-**Volumen para datos compartidos (5GB)**:
+**Volumen para datos compartidos (5 GB)**:
 
 ```bash
 sudo lvcreate -L 5G -n lv_compartido vg_datos
 ```
 
-Verificamos todos los volúmenes creados:
+Este último comando **falla**, y es a propósito. Veremos un mensaje parecido a este:
+
+```
+Volume group "vg_datos" has insufficient free space (1277 extents): 1280 required.
+```
+
+!!!note "Qué es un *extent* y por qué falta espacio"
+
+    LVM no reparte el espacio byte a byte, sino en bloques de tamaño fijo llamados **extents** (por defecto, de 4 MiB). Un volumen de 5 GB necesita 1280 extents, pero en el grupo solo quedan 1277: el resto se ha usado para los **metadatos** de LVM en cada disco. Por eso 3 discos de 10 GB no dan exactamente 30 GB útiles.
+
+Creamos el último volumen algo más pequeño:
 
 ```bash
+sudo lvcreate -L 4.5G -n lv_compartido vg_datos
 sudo lvs
 ```
 
-Salida:
-
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lvs_1.png){ width="90%" }
-  <figcaption>Creación de un volumen lógico de 15 GB + 10 GB + 4.5GB</figcaption>
+  ![](./imgs/lvm/lvs_1.png){ width="90%" }
+  <figcaption>Volúmenes lógicos de 15 GB + 10 GB + 4,5 GB</figcaption>
 </figure>
 
-!!! note "Interpretación de error al crear el último Volumen Lógico"
-    Si observamos el mensaje que nos da el sistema:
+!!!success "Resultado esperado"
 
-    `Volume group "vb_datos" has insufficient free space (1277 extends): **1280 required**`
+    `sudo lvs` muestra en `vg_datos` los volúmenes `lv_empresa` (15 GB), `lv_usuarios` (10 GB) y `lv_compartido` (4,5 GB). Además aparece `ubuntu-lv`, el del sistema, en `ubuntu-vg`.
 
-    Nos indica que para crear un **Volumen Lógico** de 5GB nos hacen falta `1280 extends`, pero nos faltan 3 que se han perdido al crear partiiciones y guardar información de los todo el sistema LVM, por lo que el último volumen lo hemos creado de un tamaño más pequeño.
-
-    Un **Extend** es la unidad mínima de espacio direccionable que se asigna a un volumen lógico para permitir que su tamaño crezca de forma flexible
-
-
-Ahora ya tenemos nuestros tres volúmenes lógicos creados con los tamaños especificados.
-
-Verificamos el espacio restante en el grupo de volúmenes:
+Comprobamos el espacio que queda en el grupo:
 
 ```bash
 sudo vgs
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/vgs_1.png){ width="90%" }
-  <figcaption>Espacio utilizado en los dos VG (Volumen Group)</figcaption>
+  ![](./imgs/lvm/vgs_1.png){ width="90%" }
+  <figcaption>Espacio utilizado en los dos VG</figcaption>
 </figure>
 
-Tenemos aproximadamente 500MB libres en `vg_datos` que podremos usar más adelante para ampliar volúmenes existentes o crear nuevos.
+Quedan unos **500 MB** libres en `vg_datos`, que usaremos más adelante para ampliar un volumen.
 
-### Paso 4: Crear sistemas de archivos
+### Fase 4. Formatear y montar
 
-Los volúmenes lógicos están creados, pero son como "discos en blanco" sin formato. Necesitan un sistema de archivos para poder almacenar datos.
-
-En Linux, el sistema de archivos más común y recomendado es **ext4**. Es estable, eficiente y ampliamente soportado.
-
-Formateamos cada volumen lógico:
+Los volúmenes lógicos son como "discos en blanco": necesitan un sistema de archivos. Usamos **ext4**, igual que en el apartado anterior:
 
 ```bash
 sudo mkfs.ext4 /dev/vg_datos/lv_empresa
-```
-
-Este comando tardará unos segundos y mostrará información sobre el sistema de archivos creado:
-
-```
-mke2fs 1.46.5 (30-Dec-2021)
-Creating filesystem with 3932160 4k blocks and 983040 inodes
-Filesystem UUID: abc123-def456-...
-Superblock backups stored on blocks: ...
-...
-Allocating group tables: done
-Writing inode tables: done
-Creating journal (16384 blocks): done
-Writing superblocks and filesystem accounting information: done
-```
-
-Repetimos para los otros dos volúmenes:
-
-```bash
 sudo mkfs.ext4 /dev/vg_datos/lv_usuarios
 sudo mkfs.ext4 /dev/vg_datos/lv_compartido
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/mkfs_1.png){ width="90%" }
-  <figcaption>Formateando los Volúmenes Lógicos creados</figcaption>
+  ![](./imgs/lvm/mkfs_1.png){ width="90%" }
+  <figcaption>Formateando los volúmenes lógicos</figcaption>
 </figure>
 
-Ahora nuestros volúmenes tienen un sistema de archivos y están listos para usarse.
-
-### Paso 5: Crear puntos de montaje
-
-En Linux, para acceder a un volumen debemos **montarlo** en una carpeta del sistema. Esa carpeta se llama **punto de montaje**.
-
-Por convención, los datos de servidores suelen montarse en `/srv/` (de "service" - servicio).
-
-Creamos las carpetas donde montaremos nuestros volúmenes:
+Creamos los puntos de montaje en `/srv` (de *service*, la carpeta convencional para los datos que sirve el servidor):
 
 ```bash
-sudo mkdir -p /srv/empresa
-sudo mkdir -p /srv/usuarios
-sudo mkdir -p /srv/compartido
+sudo mkdir -p /srv/empresa /srv/usuarios /srv/compartido
 ```
 
-El parámetro `-p` (parent) crea todas las carpetas necesarias en la ruta. Si `/srv` no existiera (aunque normalmente sí existe), también la crearía.
+El parámetro `-p` (*parents*) crea también las carpetas intermedias que falten, y no da error si la carpeta ya existe.
 
-Verificamos que se han creado:
-
-```bash
-ls -l /srv/
-```
-
-Deberíamos ver:
-
-```
-total 12
-drwxr-xr-x 2 root root 4096 ... compartido
-drwxr-xr-x 2 root root 4096 ... empresa
-drwxr-xr-x 2 root root 4096 ... usuarios
-```
-
-### Paso 6: Montar los volúmenes
-
-Ahora montamos cada volumen lógico en su carpeta correspondiente:
+Montamos cada volumen en su carpeta:
 
 ```bash
 sudo mount /dev/vg_datos/lv_empresa /srv/empresa
 sudo mount /dev/vg_datos/lv_usuarios /srv/usuarios
 sudo mount /dev/vg_datos/lv_compartido /srv/compartido
-```
-
-Estos comandos no muestran ninguna salida si todo va bien (en Linux, "ninguna noticia es buena noticia").
-
-Verificamos que los volúmenes están montados correctamente:
-
-```bash
-df -h
-```
-
-El comando `df` (disk free) muestra el espacio de todos los sistemas de archivos montados. Con la opción `-h` (human-readable) muestra los tamaños en formato legible.
-
-Al final de la lista deberíamos ver:
-
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/Lv_montados_1.png){ width="90%" }
-  <figcaption>Volúmenes lógicos montados</figcaption>
-</figure>
-
-**Interpretación**:
-
-- Los volúmenes están montados en las rutas correctas
-- El espacio disponible es ligeramente menor que el tamaño asignado (normal, el sistema de archivos necesita espacio para metadatos)
-- Uso actual: casi 0% (solo metadatos del sistema de archivos)
-
-Podemos probar a crear un archivo de prueba:
-
-```bash
-sudo touch /srv/empresa/prueba.txt
-ls -l /srv/empresa/
-```
-
-Deberíamos ver el archivo creado.
-
-### Paso 7: Montaje automático con /etc/fstab
-
-Hay un problema: si reiniciamos el servidor ahora, los volúmenes NO se montarán automáticamente. Después de cada reinicio tendríamos que montarlos manualmente.
-
-Para que se monten automáticamente al iniciar el sistema, debemos configurar el archivo `/etc/fstab` (file systems table - tabla de sistemas de archivos).
-
-Primero, hacemos una copia de seguridad del archivo (buena práctica antes de modificar archivos críticos):
-
-```bash
-sudo cp /etc/fstab /etc/fstab.backup
-```
-
-Editamos el archivo:
-
-```bash
-sudo nano /etc/fstab
-```
-
-Veremos líneas similares a estas (puede variar):
-
-```
-# /etc/fstab: static file system information.
-UUID=abc-123... / ext4 defaults 0 1
-UUID=def-456... /boot ext4 defaults 0 2
-/swap.img none swap sw 0 0
-```
-
-Nos desplazamos al final del archivo y añadimos estas tres líneas:
-
-```
-/dev/vg_datos/lv_empresa    /srv/empresa     ext4  defaults  0  2
-/dev/vg_datos/lv_usuarios   /srv/usuarios    ext4  defaults  0  2
-/dev/vg_datos/lv_compartido /srv/compartido  ext4  defaults  0  2
-```
-
-**Explicación de cada campo**:
-
-1. Dispositivo: `/dev/vg_datos/lv_empresa` (ruta al volumen)
-2. Punto de montaje: `/srv/empresa` (dónde se monta)
-3. Tipo de sistema de archivos: `ext4`
-4. Opciones: `defaults` (usa opciones por defecto: lectura/escritura, etc.)
-5. Dump: `0` (no hacer backup automático con dump)
-6. Pass: `2` (orden de comprobación en el arranque. 0=no comprobar, 1=primero el root, 2=después los demás)
-
-Guardamos el archivo (`Ctrl+O`, `Enter`, `Ctrl+X`).
-
-**Verificar que no hay errores** (PASO CRÍTICO):
-
-Antes de reiniciar, SIEMPRE debemos verificar que el archivo `/etc/fstab` no contiene errores. Un error en este archivo puede hacer que el sistema no arranque.
-
-```bash
-sudo mount -a
-```
-
-Este comando intenta montar todos los sistemas de archivos listados en `/etc/fstab`. Si hay algún error, nos lo mostrará. Si no muestra nada, significa que todo está correcto.
-
-Verificamos de nuevo que los volúmenes siguen montados:
-
-```bash
 df -h | grep srv
 ```
 
-Deberíamos ver nuestros tres volúmenes.
+<figure markdown="span" align="center">
+  ![](./imgs/lvm/Lv_montados_1.png){ width="90%" }
+  <figcaption>Volúmenes lógicos montados</figcaption>
+</figure>
 
-**Reiniciar para comprobar que funciona**:
+!!!success "Resultado esperado"
+
+    Aparecen cuatro líneas: `/srv/datos` (el disco del apartado anterior) y los tres volúmenes de LVM, que se muestran como `/dev/mapper/vg_datos-lv_empresa`, etc. Su tamaño es algo menor que el asignado (el sistema de archivos usa una parte para sus estructuras) y el uso es prácticamente 0 %.
+
+### Fase 5. Montaje automático con `/etc/fstab`
+
+Como en el apartado anterior, si reiniciamos ahora los volúmenes **no** se montarán solos. Hacemos una copia de `/etc/fstab` y lo editamos:
+
+```bash
+sudo cp /etc/fstab /etc/fstab.backup-lvm
+sudo nano /etc/fstab
+```
+
+Al final del fichero (debajo de la línea de `/srv/datos`, que **no tocamos**) añadimos:
+
+```
+/dev/vg_datos/lv_empresa    /srv/empresa     ext4  defaults,nofail  0  2
+/dev/vg_datos/lv_usuarios   /srv/usuarios    ext4  defaults,nofail  0  2
+/dev/vg_datos/lv_compartido /srv/compartido  ext4  defaults,nofail  0  2
+```
+
+!!!note "¿Por qué aquí no usamos el UUID?"
+
+    En el apartado anterior vimos que `/dev/sdb1` no es un nombre fiable, porque depende del orden de los discos. Las rutas de LVM (`/dev/vg_datos/lv_empresa`) **sí** son fiables: se forman con el nombre del grupo y del volumen, que hemos elegido nosotros y no cambian aunque los discos cambien de orden. Podríamos usar el UUID igualmente, pero no es necesario.
+
+Los campos son los mismos que vimos en el apartado anterior: dispositivo, punto de montaje, tipo, opciones, *dump* y orden de comprobación.
+
+Comprobamos **antes de reiniciar**, desmontando y volviendo a montar desde `/etc/fstab`:
+
+```bash
+sudo systemctl daemon-reload
+sudo umount /srv/empresa /srv/usuarios /srv/compartido
+sudo mount -a
+df -h | grep srv
+```
+
+!!!success "Resultado esperado"
+
+    `mount -a` no muestra errores y vuelven a aparecer las cuatro líneas de `/srv`.
+
+!!!failure "Si `mount -a` da error"
+
+    **No reiniciéis.** Corregid la línea que indique el mensaje y repetid la comprobación. Si no conseguís arreglarlo, restaurad la copia: `sudo cp /etc/fstab.backup-lvm /etc/fstab`.
+
+Reiniciamos y comprobamos que todo se monta solo:
 
 ```bash
 sudo reboot
 ```
 
-El sistema se reiniciará. Esperamos unos 30 segundos y volvemos a hacer login.
-
-Tras el reinicio, verificamos inmediatamente que los volúmenes se han montado automáticamente:
-
 ```bash
 df -h | grep srv
 ```
 
-Si vemos los tres volúmenes montados, ¡perfecto! El montaje automático funciona correctamente.
+!!!success "Resultado esperado"
+
+    Tras el reinicio aparecen montados `/srv/datos`, `/srv/empresa`, `/srv/usuarios` y `/srv/compartido`.
+
+**Instantánea**: apagamos (`sudo poweroff`) y creamos la instantánea `04-lvm`, con la descripción `vg_datos con 3 LV montados por fstab`.
+
+---
 
 ## Ampliar un volumen lógico
 
-Una de las grandes ventajas de LVM es la capacidad de ampliar volúmenes fácilmente, incluso con el sistema en funcionamiento. Vamos a demostrarlo ampliando `lv_empresa` en 3GB adicionales.
+Una de las grandes ventajas de LVM es que podemos ampliar un volumen **con el sistema en marcha**, sin desmontarlo y sin interrumpir el acceso a los datos. Vamos a ampliar `lv_empresa` con el espacio que nos quedó libre en el grupo.
 
-Este proceso se hace sin detener el servidor, sin desmontar el volumen y sin interrumpir el acceso a los datos. Es una funcionalidad extraordinaria que no existe con particiones tradicionales.
-
-**Paso 1: Verificar espacio disponible en el VG**:
-
-Antes de ampliar, confirmamos que tenemos espacio libre en el grupo de volúmenes:
+**1. Comprobar el espacio libre del grupo**:
 
 ```bash
-sudo vgs
+sudo vgs vg_datos
 ```
 
-```
-  VG        #PV #LV #SN Attr   VSize  VFree 
-  vg_datos    3   3   0 wz--n- 29.99g 500M
-```
+Tenemos unos 500 MB libres (columna `VFree`), suficientes para añadir 400 MB a un volumen.
 
-Tenemos aproximadamente 500MB libres, suficiente para añadir 400MB a un volumen.
-
-**Paso 2: Ampliar el volumen lógico**:
+**2. Ampliar el volumen lógico**:
 
 ```bash
 sudo lvextend -L +400M /dev/vg_datos/lv_empresa
 ```
 
-**Explicación**:
+- `lvextend`: amplía un volumen lógico
+- `-L +400M`: **añade** 400 MB al tamaño actual (el `+` indica que es una cantidad adicional, no el tamaño final)
+- `/dev/vg_datos/lv_empresa`: el volumen que ampliamos
 
-- `lvextend`: comando para extender (ampliar) un volumen lógico
-- `-L +3G`: añadir 3 gigabytes al tamaño actual (el `+` indica que es adicional, no el tamaño total)
-- `/dev/vg_datos/lv_empresa`: ruta al volumen que queremos ampliar
+El comando confirma que el tamaño del volumen ha pasado de 15 GiB a unos 15,4 GiB.
 
-Confirmación:
+**3. Ampliar el sistema de archivos**:
 
-```
-  Size of logical volume vg_datos/lv_empresa changed from 15.00 GiB to 18.00 GiB.
-  Logical volume vg_datos/lv_empresa successfully resized.
-```
-
-**Paso 3: Ampliar el sistema de archivos**:
-
-Hemos ampliado el volumen lógico, pero el sistema de archivos ext4 que hay dentro todavía "piensa" que tiene 15GB. Debemos indicarle que ocupe todo el nuevo espacio:
+Hemos ampliado el volumen lógico, pero el sistema de archivos ext4 que hay dentro todavía "cree" que mide 15 GB. Le indicamos que ocupe el espacio nuevo:
 
 ```bash
 sudo resize2fs /dev/vg_datos/lv_empresa
 ```
 
-Salida:
+En la salida aparece `on-line resizing required`: confirma que el sistema de archivos se está ampliando montado y en uso.
 
-```
-resize2fs 1.46.5 (30-Dec-2021)
-Filesystem at /dev/vg_datos/lv_empresa is mounted on /srv/empresa; on-line resizing required
-old_desc_blocks = 2, new_desc_blocks = 3
-The filesystem on /dev/vg_datos/lv_empresa is now 4718592 (4k) blocks long.
-```
+!!!tip "Las dos cosas a la vez"
 
-La línea clave es `on-line resizing required` que confirma que se está redimensionando con el sistema en funcionamiento.
+    `lvextend` puede ampliar también el sistema de archivos si le añadimos la opción `-r` (`--resizefs`): `sudo lvextend -r -L +400M /dev/vg_datos/lv_empresa`. Aquí lo hacemos en dos pasos para entender que son dos capas distintas: el volumen y el sistema de archivos que contiene.
 
-**Paso 4: Verificar el resultado**:
+**4. Comprobar el resultado**:
 
 ```bash
-df -h | grep empresa
-```
-
-```
-/dev/mapper/vg_datos-lv_empresa  18G  24K  17G   1% /srv/empresa
+sudo lvs vg_datos
+df -h /srv/empresa
 ```
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lgextend_1.png){ width="90%" }
-  <figcaption>Resultado del cambio de tamaño del volumen</figcaption>
+  ![](./imgs/lvm/lgextend_1.png){ width="90%" }
+  <figcaption>Resultado de la ampliación del volumen</figcaption>
 </figure>
 
-¡Perfecto! El volumen ahora tiene 15.4GB en lugar de 15GB.
+!!!success "Resultado esperado"
 
-**Reflexión sobre lo que hemos hecho**:
+    `lvs` muestra `lv_empresa` con unos 15,4 GB y `df` muestra que `/srv/empresa` ha crecido en la misma medida.
 
-Acabamos de ampliar un volumen de 15GB a 15.4GB:
+**Reflexión**: acabamos de ampliar un volumen sin detener el servidor, sin desmontarlo y sin interrumpir el acceso a los datos. Con particiones tradicionales habríamos tenido que hacer una copia de los datos, apagar, volver a particionar, formatear y restaurar.
 
-- Sin detener el servidor
-- Sin desmontar el volumen
-- Sin interrumpir el acceso a los datos
-- En menos de un minuto
-- Sin riesgo de pérdida de datos
+---
 
-Con particiones tradicionales, esto habría requerido:
+## Ampliar con un nuevo disco
 
-1. Hacer backup completo de los datos
-2. Apagar el servidor
-3. Particionar de nuevo el disco
-4. Formatear
-5. Restaurar los datos
-6. Reiniciar y cruzar los dedos
+Cuando el grupo se queda sin espacio libre, podemos **añadir un disco nuevo**:
 
-Esta es la potencia de LVM.
+1. Lo convertimos en volumen físico (`pvcreate`).
+2. Lo añadimos al **grupo de volúmenes** existente (`vgextend`).
+3. Con el espacio nuevo del grupo, ampliamos el **volumen lógico** que queramos (`lvextend` y `resize2fs`), como acabamos de hacer.
 
-## Ampliar con un nuevo disco 
-
-Podemos pensar que hemos llegado al final, pero todavía podemos ampliar más nuestro almacenamiento a**ñadiendo nuevos discos** que vamos convertir en **Physical Volumes** (`pvcreate`) que servirá para ampliar o extender cualquiera de los **Logical Volumes** (`vgextend`) y a su vez para poder hacer más grandes nuestras **Logical Volumes** (`lvextend`) tal y como hemos hecho en el paso anterior.
-
-Así pues, vamos a parar de nuevo nuestro servidor (ahora si), para añadir un nuevo disco, por ejemplo de 15GB.
-
-Iniciemos de nuevo el servidor y comprobemos que el nuevo disco esta ahí:
+Apagamos el servidor (`sudo poweroff`) y, como antes, añadimos en VirtualBox un disco nuevo de **15 GB**. Arrancamos y lo localizamos:
 
 ```bash
 lsblk
 ```
 
-debe aparecer un nuevo disco `/dev/sde`.
+!!!success "Resultado esperado"
 
-Ahora creemos de nuevo ese disco en un **Physical Volume** usando `pvcreate`
+    Aparece un disco nuevo de **15G** sin particiones, normalmente `sdf`. Si tiene otro nombre, usad el vuestro en los comandos siguientes.
 
-```bash
-sudo pvcreate /dev/sde
-```
-
-El siguiente paso será añadir mediante el comando `vgextend` este nuevo **Physical Volume** al **Volume Group** exitente `vb_datos`, ejecutando el siguiente comando:
+Lo convertimos en volumen físico y lo añadimos a `vg_datos`:
 
 ```bash
-sudo vgextend vg_datos /dev/sde
+sudo pvcreate /dev/sdf
+sudo vgextend vg_datos /dev/sdf
+sudo pvs
+sudo vgs vg_datos
 ```
-
-y ahora podremos ver que tenemos un nuevo **Physical Volume** en nuestro **Volume Group** mediante el comando `pvs`
-
-Ejecutamos ahora el comando para ver el estado de nuestros **Volume Group**
-
-```bash
-sudo vgs
-```
-
-y nos saldrá que ahora tenemos 15GB mas de espacio disponible en `vg_datos`.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/nuevo_disco.png){ width="90%" }
-  <figcaption>Resultado del cambio de tamaño del volumen</figcaption>
+  ![](./imgs/lvm/nuevo_disco.png){ width="90%" }
+  <figcaption>El grupo vg_datos con el nuevo disco</figcaption>
 </figure>
 
+!!!success "Resultado esperado"
 
-y con esto, podemos volver a ampliar de nuevo uno de nuestros **Logical Volume**, por ejemplo `lv_empresa` con 10GB más:
+    `pvs` muestra `/dev/sdf` dentro de `vg_datos`, y `vgs` muestra que el grupo tiene ahora 4 PV y unos 15 GB más libres.
+
+Ahora ampliamos `lv_empresa` con 10 GB más:
 
 ```bash
 sudo lvextend -L +10G /dev/vg_datos/lv_empresa
 sudo resize2fs /dev/vg_datos/lv_empresa
+df -h /srv/empresa
 ```
 
-el segundo comando, `resize2fs` permite ampliar el tamaño de la partición al tamaño nuevo de la **Logical Volume**
-
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lgextend_2.png){ width="90%" }
-  <figcaption>Resultado del cambio de tamaño del volumen lógico</figcaption>
+  ![](./imgs/lvm/lgextend_2.png){ width="90%" }
+  <figcaption>Resultado de la segunda ampliación del volumen lógico</figcaption>
 </figure>
 
-y así podemos seguir ampliando mientras tengamos capacidad física en nuestro servidor para seguir creciendo.
+Y así podemos seguir creciendo mientras tengamos capacidad física en el servidor.
 
-Por último, por curiosidad, si ejecutamos `lsblk` podremos observar que por ejemplo el **Logical Volume** `lv_empresa` realmente se encuentra repartido por 3 discos duros; `sdb`, `sdc` y `sde`.
+Por último, si ejecutamos `lsblk` podemos ver que `lv_empresa` aparece debajo de **varios discos**: sus datos están físicamente repartidos entre ellos, aunque para nosotros sea una única carpeta, `/srv/empresa`.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/lvm/lsblk_4.png){ width="90%" }
+  ![](./imgs/lvm/lsblk-lvm-final.png){ width="80%" }
   <figcaption>Ubicación física de /srv/empresa</figcaption>
 </figure>
-
 
 ## Comandos útiles de LVM para el día a día
 
@@ -711,31 +491,25 @@ sudo lvs    # Resumen de volúmenes lógicos
 
 **Ver información detallada**:
 ```bash
-sudo pvdisplay                    # Detalle de todos los PVs
-sudo vgdisplay vg_datos          # Detalle de un VG específico
-sudo lvdisplay /dev/vg_datos/lv_empresa  # Detalle de un LV específico
+sudo pvdisplay                           # Detalle de todos los PV
+sudo vgdisplay vg_datos                  # Detalle de un VG
+sudo lvdisplay /dev/vg_datos/lv_empresa  # Detalle de un LV
 ```
 
-**Ampliar un grupo** :
+**Añadir un disco nuevo a un VG existente**:
 ```bash
-sudo vgextend vg_datos /dev/sde
+sudo pvcreate /dev/sdf          # Preparar el disco nuevo
+sudo vgextend vg_datos /dev/sdf # Añadirlo al grupo
 ```
 
-**Ampliar un volumen o un grupo** :
+**Ampliar un volumen lógico y su sistema de archivos**:
 ```bash
 sudo lvextend -L +2G /dev/vg_datos/lv_usuarios
 sudo resize2fs /dev/vg_datos/lv_usuarios
 ```
 
-**Añadir un disco nuevo a un VG existente**:
-```bash
-sudo pvcreate /dev/sde          # Preparar el disco nuevo
-sudo vgextend vg_datos /dev/sde # Añadirlo al grupo
-```
-
 **Ver estado del montaje**:
 ```bash
-df -h               # Ver todos los sistemas de archivos montados
-mount | grep srv    # Ver solo nuestros volúmenes
+df -h | grep srv    # Espacio de nuestros volúmenes
+findmnt /srv/empresa   # Qué hay montado en una carpeta
 ```
-

@@ -1,6 +1,6 @@
 ---
 title: Instalación y configuración básica de Samba
-description:  Redes híbridas. Linux Server e integración básica con Windows. 
+description: Redes híbridas. Linux Server e integración básica con Windows. Recursos compartidos por departamento con Samba y usuarios locales
 ---
 
 ## Qué es Samba y para qué sirve
@@ -22,293 +22,361 @@ Algunos de los usos comunes de `Samba` en *GNU/Linux* son:
 - **Autenticación de usuarios**: Samba puede utilizarse para autenticar usuarios en una red local.
 - **Controlador de dominio**: Samba puede actuar como un controlador de dominio en una red local.
 
+### Qué vamos a montar
 
-## Instalar Samba
+En este apartado y en el siguiente vamos a convertir nuestro servidor en el **servidor de ficheros de ISCASOX**. Usaremos el volumen lógico `lv_empresa` (montado en `/srv/empresa`) que creamos con LVM:
 
-La instalación de Samba en Ubuntu Server es muy sencilla gracias al gestor de paquetes `apt`.
+| Recurso | Carpeta | Quién entra |
+|---------|---------|-------------|
+| `gestion` | `/srv/empresa/gestion` | Solo el departamento de gestión |
+| `taller` | `/srv/empresa/taller` | Solo el departamento de taller |
+| `comun` | `/srv/empresa/comun` | Todos los empleados |
 
-Primero actualizamos la lista de paquetes disponibles:
+Lo haremos en dos pasos:
+
+1. **En este apartado**, el servidor funciona de forma independiente (*standalone*), con **usuarios y grupos locales** creados en el propio Linux. Así comprobamos que Samba, las carpetas y los permisos funcionan, sin depender todavía del dominio.
+2. **En el apartado siguiente**, uniremos el servidor al dominio y los **mismos recursos** pasarán a usar los usuarios y grupos del Active Directory.
+
+!!!warning "Regla de oro de este apartado"
+
+    Cada fase termina con una comprobación. Si el resultado no coincide, **parad** y resolvedlo antes de seguir. Si aquí algo falla, en el apartado del dominio no sabremos si el problema es de Samba o de Active Directory.
+
+### Instantáneas de este apartado
+
+| Instantánea | Cuándo se crea |
+|-------------|----------------|
+| `04-lvm` | Al terminar el apartado de LVM (punto de partida) |
+| `05-samba-local` | Al final de la Fase 6, con los recursos funcionando desde Windows |
+
+### Datos de nuestro entorno
+
+| Dato | Valor en estos apuntes |
+|------|------------------------|
+| Servidor Linux | `srvsergio-lnx`, IP `192.168.100.10` |
+| Grupos locales | `gestion`, `taller` y `empleados` (todos) |
+| Usuarios locales de prueba | `ana` (gestión) y `luis` (taller) |
+| Cliente Windows | Un Windows 11 de la red `red_departamentos` |
+
+---
+
+## Fase 1. Instalar Samba
+
+Partimos de la instantánea `04-lvm`. Comprobamos primero que `/srv/empresa` está montado:
+
+```bash
+df -h /srv/empresa
+```
+
+Instalamos Samba y el cliente `smbclient`, que usaremos para hacer pruebas desde el propio servidor:
 
 ```bash
 sudo apt update
+sudo apt install -y samba smbclient
 ```
 
-Instalamos Samba y sus herramientas:
+Comprobamos que el servicio está activo:
 
 ```bash
-sudo apt install -y samba samba-common-bin
+systemctl status smbd --no-pager
 ```
 
-!!!tip "Explicación de los paquetes"
-    - `samba`: el servidor Samba propiamente dicho
-    - `samba-common-bin`: herramientas de línea de comandos para gestionar Samba
-    - El parámetro `-y` responde automáticamente "yes" a la confirmación
+!!!success "Resultado esperado"
 
-La instalación tardará un par de minutos. Descargará los paquetes, los instalará y configurará los servicios automáticamente.
+    `Active: active (running)` y, en la línea `Loaded`, `enabled` (el servicio arrancará solo en cada inicio).
 
-Una vez instalado, verificamos que el servicio de Samba está activo y funcionando:
+!!!failure "Si no coincide"
 
-```bash
-sudo systemctl status smbd
-```
+    Si el servicio no está activo, lo arrancamos y lo habilitamos con `sudo systemctl enable --now smbd` y volvemos a comprobarlo. Si sigue sin arrancar, mirad el error con `sudo journalctl -u smbd -n 20`.
 
-Deberíamos ver algo como:
+<!-- VERIFICAR (profesor): en 26.04, si nmbd se instala y queda activo con el paquete samba (systemctl status nmbd). No lo necesitamos porque accedemos por IP. -->
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/samba/smbd_status.png){ width="80%"}
-  <figcaption>sudo systemctl status smbd - Resultado OK</figcaption>
-</figure>
-
-**Puntos clave a verificar**:
-
-- `Loaded: ...enabled...`: el servicio está habilitado para iniciarse automáticamente al arrancar
-- `Active: active (running)`: el servicio está ejecutándose ahora mismo
-
-Si por alguna razón el servicio no estuviera activo, lo iniciamos y habilitamos:
-
-```bash
-sudo systemctl start smbd
-sudo systemctl enable smbd
-```
-
-Verificamos también el estado del servicio de nombres NetBIOS (necesario para la resolución de nombres en redes Windows):
-
-```bash
-sudo systemctl status nmbd
-```
-
-Debe mostrar también `active (running)`.
-
-!!!note "Información adicional"
-
-    Para más información de instalación y configuración básica de `Samba`, aquí tienes el siguiente enlace: [Ubuntu.com: Install and Configure Samba](https://ubuntu.com/tutorials/install-and-configure-samba#1-overview).
-
-    En siguiente enlace puedes ver la configuración básica de dos carpetas compartidas, una accesible por todos los usuarios con permisos de lectura y otra crea una carpeta por usuario conectado, solo accesible por el propio usuario. [Instalar y configurar un servidor SAMBA en Debian y Ubuntu](https://medium.com/marcsanchezg/instalar-y-configurar-un-servidor-samba-en-debian-y-ubuntu-d05bb23644a1)
-
-
-## Configuración del firewall
-
-Ubuntu Server por defecto no tiene firewall activado, pero si lo tuviéramos, necesitaríamos abrir los puertos de Samba:
-
-```bash
-sudo ufw allow samba
-```
-
-En nuestro caso, como estamos en un entorno de laboratorio y probablemente no tenemos el firewall activado, este paso es opcional. Podemos verificar el estado del firewall con:
+**Cortafuegos**: Ubuntu Server trae el cortafuegos `ufw` desactivado. Lo comprobamos:
 
 ```bash
 sudo ufw status
 ```
 
-Si muestra `Status: inactive`, no necesitamos hacer nada más.
+Si muestra `Status: inactive`, no hay que hacer nada. Si estuviera activo, abriríamos Samba con `sudo ufw allow samba`.
 
-## Crear una carpeta compartida simple
+---
 
-Antes de complicarnos con Active Directory y configuraciones avanzadas, vamos a crear una carpeta compartida simple para entender cómo funciona Samba y verificar que todo está correctamente instalado.
+## Fase 2. Usuarios y grupos locales
 
-### Crear la carpeta y asignar permisos
+Samba necesita que los usuarios existan **en el sistema Linux** y, además, en su propia base de datos de contraseñas.
 
-Vamos a crear una carpeta de prueba en uno de nuestros volúmenes LVM:
-
-```bash
-sudo mkdir -p /srv/compartido/prueba
-```
-
-De momento, vamos a permitir que cualquiera pueda escribir en esta carpeta (solo para pruebas, en producción jamás haríamos esto):
+Creamos los grupos de los departamentos y el grupo de todos los empleados:
 
 ```bash
-sudo chmod 777 /srv/compartido/prueba
+sudo groupadd gestion
+sudo groupadd taller
+sudo groupadd empleados
 ```
 
-!!!tip "Explicación del permiso 777"
+Creamos los usuarios. No necesitan carpeta personal ni iniciar sesión en el servidor, solo acceder a los recursos compartidos:
 
-    - Primer 7: permisos del propietario (lectura + escritura + ejecución)
-    - Segundo 7: permisos del grupo (lectura + escritura + ejecución)
-    - Tercer 7: permisos de otros (lectura + escritura + ejecución)
+```bash
+sudo useradd -M -s /usr/sbin/nologin -G gestion,empleados ana
+sudo useradd -M -s /usr/sbin/nologin -G taller,empleados luis
+```
 
-!!!warning "RECUERDA"
+- `-M`: no crea carpeta personal.
+- `-s /usr/sbin/nologin`: no permite iniciar sesión en el servidor.
+- `-G gestion,empleados`: grupos secundarios del usuario.
 
-    Esto es **muy inseguro** y solo lo hacemos para las pruebas iniciales. Más adelante configuraremos permisos adecuados.
+Les damos de alta en Samba, con su contraseña de Samba:
 
-### Configurar Samba
+```bash
+sudo smbpasswd -a ana
+sudo smbpasswd -a luis
+```
 
-El archivo de configuración principal de Samba es `/etc/samba/smb.conf`. Este archivo controla todos los aspectos del servidor: recursos compartidos, permisos, autenticación, etc.
+Comprobamos:
 
-Antes de modificarlo, hacemos una copia de seguridad del archivo original:
+```bash
+id ana
+id luis
+sudo pdbedit -L
+```
+
+!!!success "Resultado esperado"
+
+    - `id ana` muestra los grupos `gestion` y `empleados`; `id luis`, `taller` y `empleados`.
+    - `pdbedit -L` lista a `ana` y a `luis`.
+
+---
+
+## Fase 3. Carpetas y permisos
+
+Creamos una carpeta por recurso dentro de `lv_empresa`:
+
+```bash
+sudo mkdir /srv/empresa/gestion /srv/empresa/taller /srv/empresa/comun
+```
+
+Asignamos a cada carpeta su grupo:
+
+```bash
+sudo chgrp gestion /srv/empresa/gestion
+sudo chgrp taller /srv/empresa/taller
+sudo chgrp empleados /srv/empresa/comun
+```
+
+Y los permisos:
+
+```bash
+sudo chmod 2770 /srv/empresa/gestion /srv/empresa/taller /srv/empresa/comun
+```
+
+!!!note "Qué significa `2770`"
+
+    - `7` para el propietario (`root`) y `7` para el grupo: lectura, escritura y acceso.
+    - `0` para el resto: nadie más puede entrar.
+    - El `2` inicial activa el bit **SGID**: todo lo que se cree dentro hereda el grupo de la carpeta. Así, un documento que cree `ana` en `gestion` pertenecerá al grupo `gestion` y lo podrán abrir sus compañeros.
+
+Comprobamos:
+
+```bash
+ls -l /srv/empresa/
+```
+
+!!!success "Resultado esperado"
+
+
+
+    <figure markdown="span" align="center">
+        ![](./imgs/samba/carpetas_creadas.png){ width="90%" }
+        <figcaption>Resultado esperado</figcaption>
+    </figure>
+
+    La `s` en la posición del grupo indica que el bit SGID está activo. Además aparecerá `lost+found`, que ya estaba.
+
+---
+
+## Fase 4. Configurar los recursos en Samba
+
+El fichero de configuración de Samba es `/etc/samba/smb.conf`. Hacemos una copia antes de modificarlo:
 
 ```bash
 sudo cp /etc/samba/smb.conf /etc/samba/smb.conf.original
-```
-
-Ahora editamos el archivo:
-
-```bash
 sudo nano /etc/samba/smb.conf
 ```
 
-El archivo es bastante largo y contiene muchas opciones comentadas (líneas que empiezan con `;` o `#`). No necesitamos entender todo ahora.
-
-Nos desplazamos al final del archivo (podemos usar `Ctrl+V` varias veces para avanzar páginas rápidamente en nano).
-
-Al final del archivo, añadimos la configuración de nuestro recurso compartido:
+El fichero es largo y tiene muchas líneas comentadas (empiezan por `#` o `;`). La sección `[global]` que trae Ubuntu nos sirve tal cual: el servidor funciona como servidor independiente (`server role = standalone server`). Nos desplazamos al final del fichero (`Ctrl+End` o `Alt+/` en nano) y añadimos:
 
 ```ini
-[Prueba]
-   comment = Carpeta de prueba
-   path = /srv/compartido/prueba
-   browseable = yes
+[gestion]
+   comment = Departamento de gestión
+   path = /srv/empresa/gestion
    read only = no
-   guest ok = yes
-   create mask = 0777
-   directory mask = 0777
+   valid users = @gestion
+   create mask = 0660
+   directory mask = 2770
+
+[taller]
+   comment = Departamento de taller
+   path = /srv/empresa/taller
+   read only = no
+   valid users = @taller
+   create mask = 0660
+   directory mask = 2770
+
+[comun]
+   comment = Documentos comunes de ISCASOX
+   path = /srv/empresa/comun
+   read only = no
+   valid users = @empleados
+   create mask = 0660
+   directory mask = 2770
 ```
 
 !!!note "Explicación de cada parámetro"
 
-    - `[Prueba]`: nombre del recurso compartido (es lo que verán los clientes Windows al conectarse)
-    - `comment`: descripción del recurso (aparece en algunas herramientas de Windows)
-    - `path`: ruta real en el sistema Linux donde están los archivos
-    - `browseable = yes`: el recurso aparecerá cuando se navegue por la red (lo veremos sin tener que escribir su nombre)
-    - `read only = no`: permite escritura (si fuera `yes`, solo lectura)
-    - `guest ok = yes`: permite acceso sin autenticación (cualquiera puede entrar sin usuario/contraseña)
-    - `create mask = 0777`: permisos que tendrán los archivos nuevos que se creen
-    - `directory mask = 0777`: permisos que tendrán las carpetas nuevas que se creen
+    - `[gestion]`: nombre del recurso, el que verán los clientes Windows.
+    - `comment`: descripción del recurso.
+    - `path`: carpeta real en el servidor.
+    - `read only = no`: permite escribir.
+    - `valid users = @gestion`: solo pueden entrar los usuarios del grupo `gestion` (la `@` indica que es un grupo).
+    - `create mask = 0660`: los archivos nuevos se crean con lectura y escritura para el propietario y el grupo, y nada para el resto.
+    - `directory mask = 2770`: las carpetas nuevas se crean como la carpeta principal, con SGID.
 
-    **IMPORTANTE**: La configuración con `guest ok = yes` es insegura y solo para pruebas. Más adelante la cambiaremos.
+!!!warning "Dos niveles de permisos"
 
-Guardamos el archivo (`Ctrl+O`, `Enter`, `Ctrl+X`).
+    Para entrar en un recurso y escribir en él hay que superar **dos** controles: el de **Samba** (`valid users`, `read only`) y el de **Linux** (los permisos de la carpeta que pusimos en la Fase 3). Si cualquiera de los dos lo impide, el acceso falla.
 
-### Verificar la configuración
-
-Antes de reiniciar Samba, verificamos que no hay errores de sintaxis en el archivo de configuración:
+Comprobamos la sintaxis:
 
 ```bash
-testparm
+testparm -s
 ```
 
-Este comando es muy útil. Lee el archivo `smb.conf`, detecta errores de sintaxis y muestra la configuración real que se aplicará (ignora líneas comentadas y valores por defecto).
+`testparm` lee `smb.conf`, avisa de los errores y muestra la configuración que se aplicará.
 
-Si hay errores, los mostrará en rojo. Si todo está bien, veremos algo como:
+!!!success "Resultado esperado"
 
+    Aparece `Loaded services file OK.` y, en la configuración que muestra, los recursos `[gestion]`, `[taller]` y `[comun]`.
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/samba/smb_conf_revision.png){ width="80%"}
-  <figcaption>Verificando configuración smb.conf</figcaption>
-</figure>
+!!!failure "Si `testparm` muestra errores"
 
-La línea `Loaded services file OK.` confirma que no hay errores de sintaxis.
+    Leed el mensaje: indica el parámetro que no reconoce. Lo habitual es un error al escribir un nombre (por ejemplo, `valid user` en lugar de `valid users`). Corregidlo y repetid `testparm -s`.
 
-Pulsamos `Enter` para ver la configuración completa o `Ctrl+C` para salir.
-
-### Reiniciar Samba
-
-Para que los cambios tengan efecto, reiniciamos el servicio de Samba:
+Aplicamos los cambios:
 
 ```bash
 sudo systemctl restart smbd
 ```
 
-Verificamos que sigue activo después del reinicio:
+---
+
+## Fase 5. Probar desde el propio servidor
+
+Antes de ir a Windows, probamos con `smbclient`. Si aquí falla, el problema está en el servidor y no en la red ni en Windows.
+
+Listamos los recursos que ve `ana` (nos pedirá su contraseña de Samba):
 
 ```bash
-sudo systemctl status smbd
+smbclient -L localhost -U ana
 ```
 
-Debe mostrar `active (running)`.
+Entramos en `gestion` como `ana`, creamos una carpeta y la listamos:
 
-### Probar desde Windows
+```bash
+smbclient //localhost/gestion -U ana -c 'mkdir prueba-ana; ls'
+```
 
-Ahora viene el momento de la verdad: probar que podemos acceder desde un cliente Windows.
+Y comprobamos que `luis` **no** puede entrar en `gestion`:
 
-Desde un equipo Windows conectado a la misma red que el servidor Linux (en nuestro caso, la red de departamentos `192.168.100.0/24`):
+```bash
+smbclient //localhost/gestion -U luis -c 'ls'
+```
 
-1. Abrimos el **Explorador de archivos**
-2. En la barra de direcciones (donde aparece la ruta) escribimos: `\\192.168.100.5` (la IP de nuestro servidor Linux)
-3. Pulsamos `Enter`
-4. Nos preguntará los credenciales para poder entrar en el recurso.
+!!!success "Resultado esperado"
+
+    <figure markdown="span" align="center">
+        ![](./imgs/samba/smbclient-pruebas.png){ width="80%" }
+        <figcaption>Pruebas de acceso con smbclient</figcaption>
+    </figure>
+
+
+    - La lista incluye `gestion`, `taller` y `comun`.
+    - `ana` crea `prueba-ana` en `gestion` y la ve en el listado.
+    - `luis` recibe un error de acceso denegado (`NT_STATUS_ACCESS_DENIED`).
+
+Comprobamos también en Linux que la carpeta creada ha heredado el grupo:
+
+```bash
+ls -l /srv/empresa/gestion/
+```
+
+Debe aparecer `prueba-ana` con propietario `ana` y grupo `gestion`.
 
 <figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/samba/credenciales_windows_samba.png){ width="70%"}
-  <figcaption>Petición de credenciales para entrar en recurso samba</figcaption>
+    ![](./imgs/samba/smbclient-pruebas-ana.png){ width="80%" }
+    <figcaption>Fichero creado ana y que ahora es propietaria (gracias a la `s`)</figcaption>
 </figure>
 
+!!!failure "Si no coincide"
 
-Si no se tratara de un equipo en un dóminio, puesto que hemos puesto `guest ok = yes` deberíamos ver una ventana con el recurso compartido **Prueba** y simplemente:
+    - **`NT_STATUS_LOGON_FAILURE`**: usuario o contraseña de Samba incorrectos. Repetid `sudo smbpasswd -a` para ese usuario.
+    - **`ana` no puede entrar en `gestion`**: revisad `id ana` (Fase 2) y la línea `valid users` (Fase 4).
+    - **`ana` entra pero no puede crear la carpeta**: el problema son los permisos de Linux. Revisad `ls -l /srv/empresa/` (Fase 3).
+    - **`luis` sí puede entrar en `gestion`**: revisad que `valid users` está dentro de la sección `[gestion]` y que habéis reiniciado `smbd`.
 
-- Hacemos doble clic en **Prueba** para entrar
-- Intentamos crear un archivo o carpeta dentro
+---
 
-Si podemos crear archivos y carpetas, ¡enhorabuena! Samba está funcionando correctamente.
+## Fase 6. Probar desde Windows
 
-Sin embargo a nosotros no nos pasa esto puesto que estamos **dentro de un dominio** y **NO NOS DEJARÁ ENTRAR EN EL RECURSO COMPARTIDO**.
-
-Para poder entrar en el sistema, necesitamos crear un usuario en samba y acceder como este usuario y no como un usuario del dominio, que de momento, es desconocido para nuestro servidor linux. Así que vamos a crear **usuarios para samba**
-
-
-## Usuarios de Samba
-
-Como hemos visto anteriormente, puesto que estamos en un dominio con las seguridades activadas siempre necesitaremos autenticación con usuarios. Samba mantiene su propia base de datos de usuarios y contraseñas, separada de los usuarios del sistema Linux.
-
-**Para crear un usuario de Samba, primero debe existir como usuario del sistema Linux**. Luego le asignamos una contraseña específica para Samba.
-
-Ejemplo: Vamos a **crear un usuario de prueba** que inicialmente no existe en el servidor: `samba_test`:
-
-```bash
-sudo useradd -M -s /usr/sbin/nologin samba_test
-```
-
-**Explicación**:
-
-- `useradd`: comando para crear usuarios
-- `-M`: no crear carpeta personal (no la necesita)
-- `-s /usr/sbin/nologin`: no permitir login interactivo (este usuario solo existe para Samba)
-- `samba_test`: nombre del usuario
-
-Ahora le asignamos una contraseña para Samba:
-
-```bash
-sudo smbpasswd -a samba_test
-```
-
-Confirmación:
+Desde un equipo Windows 11 de la red `red_departamentos`, abrimos el **Explorador de archivos** y escribimos en la barra de direcciones:
 
 ```
-Added user samba_test.
+\\192.168.100.10
 ```
 
-Este usuario ahora puede autenticarse en recursos compartidos que requieran usuario/contraseña.
+Cuando pida credenciales, escribimos el usuario **con el nombre del servidor delante**, para que Windows no lo confunda con un usuario del dominio:
 
-!!! tip "Creación de usuarios samba"
+- Usuario: `srvsergio-lnx\ana`
+- Contraseña: la de Samba de `ana`
 
-    Es importante diferenciar los dos casos posibles: 
 
-    - Si queremos crear un usuario samba que **NO** existe en el sistema, primero lo creamos en el sistema (`useradd`), y luego lo añadimos a los usuarios samba (`smbpasswd`).
-    - Si queremos crear un usuario samba que **SI** existe en el sistema, simplemente lo añadimos a los usuarios samba (`smbpasswd`).
+<div style="text-align: center;" markdown>
+![](./imgs/samba/windows-recursos.png){ width="40%" }
+![](./imgs/samba/windows-recursos_1.png){ width="40%" }
 
-Ahora que tenemos un usuario en samba, **probamos de nuevo** conectarnos desde nuestro equipo Windows 11 y cuando nos pida las credenciales, introducimos los datos del usuario `samba_test` que acabamos de crear. 
+*Recursos del servidor Linux vistos desde Windows*
+</div>
 
-Ahora ya debemos pode acceder a los recursos compartidos:
+!!!success "Resultado esperado"
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/samba/acceso_samba.png){ width="80%"}
-  <figcaption>Acceso a carpeta compartida</figcaption>
-</figure>
+    - Vemos los recursos `comun`, `gestion` y `taller`.
+    - Como `ana`, podemos entrar y crear archivos en `gestion` y en `comun`.
+    - Al entrar en `taller`, Windows deniega el acceso.
 
-Para listar los usuarios de Samba:
+!!!tip "Windows recuerda las credenciales"
 
-```bash
-sudo pdbedit -L
-```
+    Windows mantiene abierta la conexión con el servidor usando el primer usuario con el que entramos. Para probar con `luis` sin reiniciar el cliente, cerramos antes las conexiones desde una terminal de Windows:
 
-Para eliminar un usuario de Samba (si lo necesitamos más adelante):
+    ```
+    net use * /delete /y
+    ```
 
-```bash
-sudo smbpasswd -x nombre_usuario
-```
+    y volvemos a abrir `\\192.168.100.10`. Si sigue entrando con el usuario anterior, cerrad sesión en Windows y volved a entrar.
+
+!!!note "¿Y una carpeta pública, sin contraseña?"
+
+    Samba permite recursos de invitado (`guest ok = yes`), pero las versiones actuales de Windows 11 **bloquean por defecto** el acceso como invitado a recursos SMB, por seguridad. Por eso no lo usamos: en una empresa, todos los accesos deben estar identificados.
+
+<!-- VERIFICAR (profesor): que desde Windows 11 (en dominio y fuera de él) un recurso guest ok = yes de Samba se rechaza; antes el apunte lo atribuía a estar en el dominio -->
+
+### Instantánea
+
+Apagamos el servidor (`sudo poweroff`) y creamos la instantánea `05-samba-local`, con la descripción `Samba standalone: gestion, taller y comun con usuarios locales`.
+
+En el apartado siguiente uniremos el servidor al dominio y sustituiremos `ana`, `luis` y los grupos locales por los usuarios y grupos del Active Directory.
+
+---
 
 ## Ampliación de la información
 
-A continuación se detalla de forma mas detallada la configuración de los recursos compartido `samba`
+A continuación ampliamos la información sobre la configuración de Samba. No es necesario para la práctica, pero sirve de referencia.
 
 ### El fichero `/etc/samba/smb.conf`
 
@@ -335,29 +403,23 @@ La sección `[global]` define los parámetros de SAMBA del nivel global, así co
 
 Es importante antes de nada tener en cuenta el tipo de servidor que vamos a configurar con samba: el parámetro `server role` se utiliza para especificar el papel que el servidor **Samba** desempeñará en la red. Este parámetro determina si el servidor actuará como un ***controlador de dominio***, un ***servidor autónomo*** o en algún ***otro*** rol específico.
 
-En la siguiente tabla se muestran los diferentes opciones para este parámetro fundamental: 
+En la siguiente tabla se muestran los valores posibles de este parámetro:
 
-| Valor                                 | Descripción                                              |
-|---------------------------------------|----------------------------------------------------------|
-| **`standalone server`** (predeterminado)  | Servidor independiente sin funciones de controlador de dominio.|
-| **`member server`**                      | Servidor que forma parte de un dominio existente.        |
-| **`classic primary domain controller`**  | Controlador de dominio principal en un entorno Samba.    |
-| **`classic backup domain controller`**    | Controlador de dominio de respaldo en un entorno Samba.  |
-| `active directory domain controller`  | Controlador de dominio de Active Directory.              |
-| `active directory domain member`      | Miembro de dominio de Active Directory.                   |
-| `active directory domain controller for the domain` | Controlador de dominio específico de un dominio en Active Directory. |
-| `active directory domain controller for a new domain` | Controlador de dominio para la creación de un nuevo dominio en Active Directory. |
+| Valor | Descripción |
+|-------|-------------|
+| `auto` (predeterminado) | Samba deduce el papel a partir del parámetro `security`. |
+| **`standalone server`** | Servidor independiente, con sus propios usuarios. Es el que usamos en este apartado. |
+| **`member server`** | Servidor miembro de un dominio. Con un dominio Active Directory se usa junto a `security = ADS`, como haremos en el apartado siguiente. |
+| `classic primary domain controller` | Controlador de dominio al estilo NT4. Obsoleto. |
+| `classic backup domain controller` | Controlador de dominio de respaldo al estilo NT4. Obsoleto. |
+| `active directory domain controller` | Samba actúa como controlador de dominio de Active Directory. |
 
-Estos son algunos de los valores comunes para el parámetro "`server role`". Ten en cuenta que las opciones exactas pueden variar según la versión específica de Samba que estés utilizando, y siempre es recomendable consultar la documentación oficial correspondiente a tu versión específica para obtener la información más precisa. En todo caso los más utilizados son los 4 primeros, el resto son variaciones de estos.
+En nuestro caso solo usaremos los dos marcados en negrita:
 
 ```
 server role = standalone server
 server role = member server
-server role = classic primary domain controller
-server role = classic backup domain controller
 ```
-
-Es importante elegir el valor correcto para "`server role`" según el papel que desees que el servidor **Samba** desempeñe en tu red. 
 
 #### Opciones de configuración principales
 
@@ -371,14 +433,11 @@ Las principales opciones de configuración de la sección global de SAMBA son:
 | interfaces | Interfaces que utilizará SAMBA. Puede ser un interface (eth0), una dirección IP, una  dirección IP/mascara o una dirección broadcast/mascara. | Todos los interfaces excepto el de loopback. | 
 | security | Nivel de seguridad. | user | 
 | passdb backend | Modo de almacenamiento de las contraseñas. | tdbsam
-| smb passwd file | Fichero con las contraseñas almacenadas. | En el ejecutable. | 
-| encrypt passwords |  Utilizar contraseñas cifradas de Windows. | yes | 
-| password server | Servidores Windows para la autentificación. | Ninguno.
-| null password | Permitir el acceso de usuarios con contraseña nula. | no
+| null passwords | Permitir el acceso de usuarios con contraseña nula. | no
 | map to guest | Indica cuando un acceso debe considerarse como invitado. | Never | 
 | hosts allow | Permite restringir los ordenadores y/o redes que pueden acceder al servidor. | Permiso a todos los ordenadores. | 
 | log file | Fichero de log | /var/log/samba/log.%m | 
-| max log file | Tamaño máximo del fichero de log | 50 kBytes | 
+| max log size | Tamaño máximo del fichero de log (en KB) | 5000 | 
 
 Un sencillo ejemplo de sección [global] es el siguiente:
 
@@ -390,13 +449,11 @@ server role = standalone server
 netbios name = glup
 security = user
 passdb backend = tdbsam
-smb passwd file = /var/lib/samba/private/passdb.tdb
-encrypt passwords = yes
 map to guest = Never
 hosts allow = 192.168.13. 192.168.56.
 ```
 
-Donde `%v` se sustituye por la versión de SAMBA y `%L` por el nombre del ordenador SAMBA. Mas adelante tenemos una tabla de equivalencia de estas variables.
+Donde `%v` se sustituye por la versión de SAMBA y `%L` por el nombre del ordenador SAMBA.
 
 #### Resto de secciones 
 
@@ -437,7 +494,7 @@ Las principales opciones de configuración de estas secciones son:
 `read only` y `writeable` se refieren al modo de exportación del recurso, solo que de forma inversa, así el
 equivalente de `read only = yes` es `writeable = no`.
 
-> **IMPORTANTE**: A la hora de compartir no solo debemos tener en cuenta los parámetros `read only` y `writeable` para establecer permisos, también **debemos tener en cuenta los permisos de las carpetas compartidas**, de forma similar a lo visto con **NFS**
+> **IMPORTANTE**: A la hora de compartir no solo debemos tener en cuenta los parámetros `read only` y `writeable` para establecer permisos, también **debemos tener en cuenta los permisos de las carpetas compartidas**
 
 ### Ejemplos de recursos compartidos
 
@@ -497,10 +554,10 @@ sudo smbpasswd -a sergio
 Además : 
 
 ```bash
+# Todos se ejecutan con sudo
 smbpasswd -d nombre_usuario     # Para deshabilitar un usuario
 smbpasswd -e nombre_usuario     # Para habilitar un usuario deshabilitado
-smbpasswd -s nombre_usuario     # Para pregunta por el password del usuario
-smbpasswd -n nombre_usuario     # Para resetear o variar el password
+smbpasswd nombre_usuario        # Para cambiar la contraseña del usuario (ejecutado como root)
 smbpasswd -x nombre_usuario     # Para borrar un usuario
 ```
 
@@ -510,7 +567,7 @@ Para darle acceso a usuario concretos a carpetas, tenemos las entradas `valid-us
 
 ```
 [carp-juan]
-comment = Carpeta para juan;
+comment = Carpeta para juan
 path = /srv/compartido/carp-juan
 browseable = yes
 read only = no

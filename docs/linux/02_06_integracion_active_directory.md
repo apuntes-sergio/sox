@@ -1,717 +1,690 @@
 ---
 title: Integración con Active Directory usando Winbind
-description:  Redes híbridas. Linux Server e integración básica con Windows. 
+description: Redes híbridas. Linux Server e integración básica con Windows. Unión de Ubuntu Server al dominio y recursos Samba con grupos del Active Directory
 ---
 
-Ahora llega la parte más interesante y compleja de este tema: vamos a unir nuestro servidor Linux al dominio Active Directory de Windows Server que creamos en temas anteriores.
+## Integración de Ubuntu Server con Active Directory
 
-Una vez completada esta integración, conseguiremos que:
+En el apartado anterior montamos los recursos `gestion`, `taller` y `comun` con usuarios y grupos **locales**, creados a mano en el servidor Linux. Funciona, pero en una empresa con dominio no tiene sentido mantener dos listas de usuarios: los empleados de ISCASOX ya tienen su cuenta en el Active Directory.
 
-- Los usuarios del dominio Windows puedan autenticarse en el servidor Linux con sus credenciales del AD
-- Los recursos compartidos en Linux respeten los permisos y grupos del Active Directory
-- Podamos gestionar permisos desde Windows de forma nativa, usando la interfaz gráfica que ya conocemos
-- Todo funcione de forma transparente: los usuarios no notarán diferencia entre recursos Windows y Linux
+### Qué vamos a conseguir
 
-Esta configuración es habitual en empresas con infraestructuras híbridas y representa una habilidad muy valorada profesionalmente. A diferencia de otras soluciones como SSSD, utilizaremos **Winbind**, que ofrece una integración más profunda con Active Directory y permite una gestión más completa de ACLs de Windows.
+Al terminar este apartado, un empleado del departamento de gestión que inicie sesión en cualquier Windows del dominio podrá abrir `\\srvsergio-lnx\gestion` **sin volver a escribir la contraseña**, y no podrá entrar en `taller`. Y todo ello sin crear ningún usuario en el servidor Linux.
 
-## Preparación del entorno
+<figure markdown="span" align="center">
+  ![](./imgs/server/ad-esquema-winbind.png){ width="95%" }
+  <figcaption>Un usuario del dominio accede a un recurso del servidor Linux</figcaption>
+</figure>
 
-Antes de comenzar el proceso de integración, debemos asegurarnos de que nuestro servidor Linux tiene correctamente configurados varios aspectos fundamentales de red e identificación.
+El servidor Linux deja de tener usuarios propios y **pregunta al Active Directory** quién es cada usuario y a qué grupos pertenece.
 
-### Configuración de red y DNS
+### Qué hemos hecho ya y qué haremos
 
-El primer paso crítico es asegurar que nuestro servidor puede comunicarse correctamente con el controlador de dominio y, especialmente, que puede resolver nombres del dominio.
+| Paso | Dónde lo hicimos | Estado |
+|------|------------------|--------|
+| Servidor instalado, red fija y DNS del dominio | Instalación y Netplan | Hecho |
+| Volumen `lv_empresa` en `/srv/empresa` | LVM | Hecho |
+| Recursos `gestion`, `taller` y `comun` con Samba | Apartado anterior (usuarios locales) | Hecho |
+| Preparar el Windows Server | Fase 0 | **Ahora** |
+| Comprobar nombre, DNS, hora y Kerberos | Fases 1 a 4 | **Ahora** |
+| Unir el servidor al dominio | Fases 5 y 6 | **Ahora** |
+| Usar los grupos del dominio en los recursos | Fases 7 y 8 | **Ahora** |
 
-Este paso ya lo tenemos hecho, pero es fundamental que nos aseguremos de que todo esta correcto. Para ellos, editamos la configuración de red de Netplan:
+### Dos formas de unir Linux al dominio: SSSD y Winbind
+
+En el apartado de Ubuntu Desktop ya unimos un equipo Linux al dominio. Ahora vamos a unir un servidor, pero **con otra herramienta**. Veamos por qué.
+
+Para que Linux entienda los usuarios del Active Directory necesita un "traductor": un servicio que pregunta al controlador de dominio quién es cada usuario, comprueba su contraseña y le asigna un número de usuario de Linux. Hay dos traductores:
+
+| | **SSSD** | **Winbind** |
+|-|----------|-------------|
+| Qué es | Un servicio de Linux para conectarse a directorios (Active Directory, LDAP...) | Un componente de **Samba** |
+| Cómo se une el equipo | `realm join` | `net ads join` |
+| Lo usamos en | **Ubuntu Desktop** (apartado anterior del tema) | **Ubuntu Server** (este apartado) |
+| Para qué sirve mejor | Que los usuarios del dominio **inicien sesión** en el equipo Linux | Que el equipo Linux **comparta carpetas** con Samba a usuarios del dominio |
+
+**¿Por qué no usamos SSSD también aquí?** Porque nuestro servidor va a compartir carpetas con **Samba**, y Samba, cuando trabaja en un dominio, necesita su propio componente, **Winbind**, para comprobar quién es cada usuario. Desde la versión 4.8 de Samba no se puede usar SSSD en su lugar en un servidor de ficheros miembro del dominio. En el Desktop no compartíamos carpetas, así que SSSD era la opción más sencilla.
+
+!!!note "Resumen"
+
+    - **Equipo de usuario** que solo necesita que la gente inicie sesión con su cuenta del dominio → **SSSD** (`realm join`).
+    - **Servidor de ficheros** con Samba → **Winbind** (`net ads join`).
+
+### La escalera de comprobaciones
+
+Igual que en el Desktop, la integración depende de que funcionen, en este orden:
+
+1. **Red**: el servidor llega al controlador de dominio.
+2. **DNS**: el servidor encuentra el dominio preguntando al controlador de dominio.
+3. **Hora**: los relojes coinciden (Kerberos no tolera diferencias de varios minutos).
+4. **Kerberos**: podemos pedir un ticket con un usuario del dominio.
+5. **Unión**: el servidor tiene cuenta de equipo en el dominio.
+6. **Identidad**: Linux ve los usuarios y grupos del dominio.
+7. **Recursos**: Samba usa esos grupos para dar acceso.
+
+Si falla un peldaño, los de arriba fallarán también. Por eso cada fase comprueba un peldaño antes de subir al siguiente.
+
+!!!warning "Regla de oro de este apartado"
+
+    Si una comprobación no da el resultado que se indica, **parad**. No sigáis con la fase siguiente, no probéis comandos al azar y **no repitáis la unión al dominio** varias veces. Restaurad la instantánea anterior o avisad al profesor con la información de diagnóstico del final del apartado.
+
+### Instantáneas de este apartado
+
+| Instantánea | Cuándo se crea |
+|-------------|----------------|
+| `05-samba-local` | Al terminar el apartado anterior (punto de partida) |
+| `06-pre-dominio` | Al final de la Fase 4, con todo comprobado y **antes** de unir al dominio |
+| `07-en-dominio` | Al final de la Fase 8, con los recursos funcionando con usuarios del dominio |
+
+### Datos de nuestro entorno
+
+| Dato | Valor en estos apuntes |
+|------|------------------------|
+| Dominio (DNS) | `domxxx.local` |
+| Reino Kerberos | `DOMXXX.LOCAL` (mayúsculas) |
+| Nombre corto del dominio (NetBIOS) | `DOMXXX` |
+| Controlador de dominio | `srvXXX`, IP `192.168.100.1` |
+| Servidor Linux | `srvsergio-lnx`, IP `192.168.100.10` |
+| Administrador del dominio | `Administrador` (Windows Server en español) |
+| Grupos del dominio | `gGestion`, `gTaller` y `usuarios del dominio` (todos) |
+| Usuarios de prueba del dominio | `jbroto` (gestión) y `mmompo` (taller) |
+
+<!-- VERIFICAR (profesor): nombre exacto de los grupos de departamento en el AD (gGestion, gTaller...) -->
+
+!!!note "Mayúsculas y minúsculas"
+
+    Como en el Desktop: el **DNS** no distingue mayúsculas (`domxxx.local`), pero el **reino Kerberos** se escribe siempre en mayúsculas (`DOMXXX.LOCAL`).
+
+---
+
+## Fase 0. Preparación del Windows Server
+
+Todo esto se hace en el **Windows Server**. Es la causa más frecuente de los problemas de este apartado, así que no os la saltéis.
+
+!!!warning "Antes de tocar nada: instantánea del Windows Server"
+
+    En esta fase cambiamos el DNS y el registro del controlador de dominio. Apagad el Windows Server y cread una instantánea, por ejemplo `ws-pre-linux`. Si algo sale mal, podremos volver a este punto.
+
+**0.1. El dominio solo se resuelve a la IP de la red interna.** El Windows Server tiene dos tarjetas: la de la red interna (`192.168.100.1`) y la de NAT de VirtualBox (normalmente `10.0.2.15`, y una IPv6 que empieza por `fd17:`). Si el DNS devuelve también la IP de la NAT para el nombre del dominio, el servidor Linux unas veces llegará al controlador de dominio y otras no.
+
+Lo comprobamos primero en PowerShell:
+
+```powershell
+Resolve-DnsName domxxx.local -DnsOnly -Server 192.168.100.1
+```
+
+Si solo aparece `192.168.100.1`, pasad al punto 0.2. Si aparece también `10.0.2.15` (o un registro `AAAA` con una IPv6), hay que corregirlo.
+
+!!!note "Por qué no basta con borrar el registro"
+
+    El registro `(igual que la carpeta principal)` del dominio no lo crea la tarjeta de red, sino el servicio **Netlogon** del controlador de dominio, que publica en el DNS **todas** las IP del servidor. Si lo borramos sin más, Netlogon lo vuelve a crear al poco tiempo o al reiniciar. Por eso primero le decimos a Netlogon que no lo registre, y después ponemos nosotros el registro correcto de forma fija.
+
+Hacemos los pasos **en este orden**. Los pasos 3 a 7 se hacen en **PowerShell abierto como administrador**. Los comandos se pueden repetir sin problema: si un registro no existe, simplemente no hacen nada.
+
+1. **Que la tarjeta NAT no se registre en el DNS.** En las propiedades de la **tarjeta NAT**: **Protocolo de Internet versión 4** → **Propiedades** → **Opciones avanzadas** → pestaña **DNS** → desmarcad **Registrar en DNS las direcciones de esta conexión**.
+
+2. **Que el DNS solo escuche en la red interna.** En el **Administrador de DNS**, clic derecho sobre el servidor → **Propiedades** → pestaña **Interfaces** → **Solo las siguientes direcciones IP** → dejad marcada solo `192.168.100.1`.
+
+    <figure markdown="span" align="center">
+      ![](./imgs/server/correccionDNS.png){ width="80%" }
+      <figcaption>El DNS escucha solo en la IP de la red interna</figcaption>
+    </figure>
+
+3. **Datos de vuestro entorno.** Guardamos en dos variables el nombre del dominio (sustituid `domxxx.local` por el vuestro) y la IP buena del servidor. Las usaremos en los pasos siguientes, así que no cerréis la ventana de PowerShell:
+
+    ```powershell
+    $zona = "domxxx.local"
+    $ip   = "192.168.100.1"
+    ```
+
+4. **Que Netlogon no vuelva a registrar las IP del dominio ni del catálogo global:**
+
+    ```powershell
+    New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters" `
+      -Name DnsAvoidRegisterRecords -PropertyType MultiString `
+      -Value "LdapIpAddress","GcIpAddress" -Force
+    ```
+
+    `LdapIpAddress` es el registro con el nombre del dominio (`domxxx.local`) y `GcIpAddress`, el del catálogo global (`gc._msdcs.domxxx.local`). A partir de ahora esos dos registros los mantenemos nosotros.
+
+5. **Registro del dominio, en la zona `domxxx.local`.** Borramos todos los registros `A` y `AAAA` del propio dominio (`@`, que en la consola aparece como `(igual que la carpeta principal)`) y creamos uno solo, fijo, con la IP buena:
+
+    ```powershell
+    Get-DnsServerResourceRecord -ZoneName $zona -Name "@" -RRType A -ErrorAction SilentlyContinue |
+      Remove-DnsServerResourceRecord -ZoneName $zona -Force
+    Get-DnsServerResourceRecord -ZoneName $zona -Name "@" -RRType AAAA -ErrorAction SilentlyContinue |
+      Remove-DnsServerResourceRecord -ZoneName $zona -Force
+    Add-DnsServerResourceRecordA -ZoneName $zona -Name "@" -IPv4Address $ip
+    ```
+
+6. **Registro del catálogo global, en la zona `_msdcs.domxxx.local`.** Es **otra zona** distinta, no la del paso anterior. Hacemos lo mismo con el registro `gc`:
+
+    ```powershell
+    $msdcs = "_msdcs.$zona"
+    Get-DnsServerResourceRecord -ZoneName $msdcs -Name "gc" -RRType A -ErrorAction SilentlyContinue |
+      Remove-DnsServerResourceRecord -ZoneName $msdcs -Force
+    Get-DnsServerResourceRecord -ZoneName $msdcs -Name "gc" -RRType AAAA -ErrorAction SilentlyContinue |
+      Remove-DnsServerResourceRecord -ZoneName $msdcs -Force
+    Add-DnsServerResourceRecordA -ZoneName $msdcs -Name "gc" -IPv4Address $ip
+    ```
+
+7. **Reiniciar Netlogon y vaciar las cachés:**
+
+    ```powershell
+    Restart-Service Netlogon
+    Clear-DnsServerCache -Force
+    Clear-DnsClientCache
+    ```
+
+Comprobamos el resultado, en la misma ventana de PowerShell:
+
+```powershell
+Resolve-DnsName $zona -DnsOnly -Server $ip
+Resolve-DnsName "gc._msdcs.$zona" -DnsOnly -Server $ip
+```
+
+!!!success "Resultado esperado"
+
+    Las dos consultas devuelven **solo** `192.168.100.1`, sin ningún registro `AAAA`.
+
+    <figure markdown="span" align="center">
+      ![](./imgs/server/correccionDNS_resuelto.png){ width="80%" }
+      <figcaption>El DNS escucha solo en la IP de la red interna</figcaption>
+    </figure>
+
+!!!failure "Si sigue apareciendo la IP de la NAT"
+
+    - Comprobad que el valor del paso 4 está creado: `Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters" -Name DnsAvoidRegisterRecords`.
+    - Repetid los pasos 5, 6 y 7: se pueden ejecutar varias veces.
+    - Si la consulta falla porque no encuentra la zona, revisad el nombre que pusisteis en `$zona` (paso 3).
+
+<!-- VERIFICAR (profesor): que tras un reinicio completo del Windows Server no reaparecen ni el A ni el AAAA de la NAT (en @ y en gc._msdcs) -->
+
+**0.2. El DNS tiene un reenviador a Internet** (lo configuramos para el Desktop). El servidor Linux usará solo el DNS del Windows Server, así que necesitamos el reenviador para instalar paquetes.
+
+**0.3. Existen los grupos y los usuarios de ISCASOX.** Son los que creamos en el tema de Windows Server. En **Usuarios y equipos de Active Directory** comprobad que:
+
+- `jbroto` (Jorge Broto) pertenece al grupo `gGestion`.
+- `mmompo` (María Mompó) pertenece al grupo `gTaller`.
+- Conocéis la contraseña de los dos.
+
+Usaremos estos dos empleados para las pruebas; el resto del departamento funcionará igual.
+
+**0.4. No existe ya un equipo `SRVSERGIO-LNX`** en el contenedor **Computers** (de un intento anterior). Si existe, eliminadlo.
+
+**0.5. Anotad la hora del servidor** (`Get-Date` en PowerShell). La compararemos en la Fase 2.
+
+---
+
+## Fase 1. Partir de los recursos locales
+
+Arrancamos el servidor desde la instantánea `05-samba-local` y comprobamos que los recursos siguen funcionando:
 
 ```bash
-sudo nano /etc/netplan/00-installer-config.yaml
+testparm -s 2>/dev/null | grep '^\['
+ls -l /srv/empresa/
 ```
 
-La configuración debe apuntar al Windows Server como servidor DNS primario. Es fundamental que el DNS sea el del controlador de dominio, ya que Active Directory depende completamente de DNS para funcionar:
+!!!success "Resultado esperado"
 
-```yaml
-network:
-  version: 2
-  ethernets:
-    enp0s3:
-      dhcp4: no
-      addresses: [192.168.100.10/24]
-      routes:
-        - to: default
-          via: 192.168.100.1
-      nameservers:
-        addresses: [192.168.100.1, 1.1.1.1]
-        search: [DOMXXX.local]
-```
+    Aparecen los recursos `[gestion]`, `[taller]` y `[comun]`, y las tres carpetas en `/srv/empresa`.
 
-Sustituimos `DOMXXX` por el nombre real de nuestro dominio. La directiva `search` permite que podamos usar nombres cortos (como `servidor`) en lugar del nombre completo (como `servidor.domxxx.local`).
+    <figure markdown="span" align="center">
+      ![](./imgs/server/recursos-locales-lnx.png){ width="70%" }
+      <figcaption>Los recursos que tenemos compartidos en nuestro servidor Ubuntu</figcaption>
+    </figure>
 
-Aplicamos los cambios:
+
+### Pasamos de usuarios locales a usuarios del dominio
+
+En el apartado anterior creamos en el servidor dos usuarios genéricos, `ana` y `luis`, y tres grupos locales. Nos sirvieron para comprobar que Samba funciona. Ahora damos el salto: **las carpetas se quedan, pero quien entra en ellas serán los empleados reales de ISCASOX**, con su cuenta del dominio.
+
+| | Apartado anterior | Este apartado |
+|-|-------------------|---------------|
+| Usuarios | `ana`, `luis` (locales, creados con `useradd` y `smbpasswd`) | `jbroto`, `mmompo`... (del dominio) |
+| Grupos | `gestion`, `taller`, `empleados` (locales) | `gGestion`, `gTaller`, `usuarios del dominio` (del dominio) |
+| Carpetas `/srv/empresa/...` | Se crearon | **Se conservan**, con sus archivos |
+| Contraseña | La de Samba de cada usuario | La del dominio (Windows no la vuelve a pedir) |
+
+Por eso empezamos **borrando los usuarios y grupos locales**. No borramos las carpetas.
 
 ```bash
-sudo netplan apply
+sudo smbpasswd -x ana
+sudo smbpasswd -x luis
+sudo userdel ana
+sudo userdel luis
+sudo groupdel gestion
+sudo groupdel taller
+sudo groupdel empleados
 ```
 
-### Configuración del archivo hosts
+Comprobamos:
 
-Para evitar problemas de resolución de nombres, especialmente con el propio servidor, configuramos el archivo `/etc/hosts`:
+```bash
+getent passwd ana luis
+getent group gestion taller empleados
+sudo pdbedit -L
+ls -l /srv/empresa/
+```
+
+!!!success "Resultado esperado"
+
+    - Los tres primeros comandos no devuelven nada: ya no hay usuarios ni grupos locales de Samba.
+    - Las carpetas `gestion`, `taller` y `comun` siguen ahí, pero en la columna del grupo muestran un **número** en lugar de un nombre: es el identificador del grupo que hemos borrado. Las asignaremos a los grupos del dominio en la Fase 8.
+
+---
+
+## Fase 2. Nombre, DNS y hora
+
+### 2.1. Nombre completo del servidor
+
+Fijamos el nombre completo (FQDN) del servidor. Editamos `/etc/hosts`:
 
 ```bash
 sudo nano /etc/hosts
 ```
 
-Añadimos o modificamos las siguientes líneas:
+Sustituimos la línea que empieza por `127.0.1.1` por esta, con la **IP real** del servidor:
 
-```text
-127.0.0.1       localhost
-192.168.100.10  ubuntuserver.domXXX.local  ubuntuserver
-192.168.100.1   srvXXX.domXXX.local srvXXX domXXX.local
+```
+192.168.100.10  srvsergio-lnx.domxxx.local  srvsergio-lnx
 ```
 
-La última línea es especialmente importante: asegura que cuando el sistema intente resolver el nombre del dominio, encuentre directamente la IP del controlador de dominio.
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/hosts.png){ width="80%"}
-  <figcaption>contenido de fichero /etc/hosts</figcaption>
-</figure>
-
-No es indispensable, pero es aconsejable poner todo en **minúsculas**
-
-### Verificación de conectividad
-
-Antes de continuar, verificamos que todo funciona correctamente.
-
-Comprobamos que podemos hacer ping al controlador de dominio:
+Comprobamos:
 
 ```bash
-ping -c 3 DOMXXX.local
+hostname
+hostname -f
 ```
 
-Deberíamos recibir respuestas desde la IP del Windows Server (192.168.100.1).
+!!!success "Resultado esperado"
 
-Si alguna de estas pruebas falla, debemos revisar la configuración antes de continuar.
+    ```
+    srvsergio-lnx
+    srvsergio-lnx.domxxx.local
+    ```
 
-
-### Resolución DNS del dominio
-
-Este es uno de los puntos más críticos. El servidor Linux debe poder resolver el nombre del dominio Active Directory. Para ello, **debe usar el Windows Server como servidor DNS**.
-
-Probamos la resolución del dominio:
+### 2.2. DNS
 
 ```bash
-nslookup DOMXXX.local
+resolvectl dns
+getent hosts srvXXX.domxxx.local
+resolvectl query --type=SRV _ldap._tcp.domxxx.local
 ```
 
-(Sustituimos DOMXXX por el nombre real de vuestro dominio)
+!!!success "Resultado esperado"
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/nslookup.png){ width="80%"}
-  <figcaption>Prueba de resolución de nombres del dominio</figcaption>
-</figure>
-
-
-Si funciona, debería mostrar la IP del Windows Server. Si da error "server can't find...", hay un problema de DNS que debemos resolver antes de continuar.
-
-!!!tip "Si el servidor DNS no resuelve bien la dirección del DOMXXX"
-
-    Como tenemos un sistema muy complejo, es posible que el servidor DNS de nuestro Windows Server resuelva que la dirección del DOMSERGIO.local es 10.0.2.15, que es la IP de la tarjeta de red externa, y por lo tanto inaccesible para nuestro servidor Ubuntu.
-
-    Para solucionar esto, debemos corregir el registro en el Servidor DNS (Windows Server) e indicarle al servicio DNS que no "escuche" ni responda por las interfaces que no pertenecen a tu red de gestión (como la de NAT de VirtualBox 10.0.2.15).
-
-    En el Windows Server, abre el Administrador de DNS:
-    
-    - Haz clic derecho sobre el nombre del servidor y selecciona Propiedades.
-    - Ve a la pestaña Interfaces.
-    - Cambia la selección a "Solo las siguientes direcciones IP".
-    - Desmarca la casilla de la IP 10.0.2.15 y asegúrate de que solo la 192.168.100.1 esté marcada.
-    - Aplica los cambios.
+    - `resolvectl dns` muestra **solo** `192.168.100.1` en `enp0s3` (y nada en `enp0s8`).
+    - `getent hosts` devuelve `192.168.100.1 srvXXX.domxxx.local`.
+    - La consulta SRV devuelve el nombre del controlador de dominio.
 
     <figure markdown="span" align="center">
-      ![Image title](./imgs/ubuntu/correccionDNS.png){ width="80%"}
-      <figcaption>Corrección de la resolución de nombres DNS</figcaption>
+      ![](./imgs/server/verificandoDNS_lnx.png){ width="70%" }
+      <figcaption>Verificamos DNS correctos</figcaption>
     </figure>
 
-    También tienes que eliminar manualmente las zonas directas de búsqueda que no sean la tarjeta de red correcta. Al final debe quedar algo similar a la siguiente imagen:
+!!!failure "Si no coincide"
 
-    <figure markdown="span" align="center">
-      ![Image title](./imgs/ubuntu/correccionDNSdirecto.png){ width="80%"}
-      <figcaption>Correcicón de la resolución de nombres DNS</figcaption>
-    </figure>
+    No sigáis. Si aparece otro DNS, revisad el apartado de Netplan. Si el nombre del controlador se resuelve a la IP de la NAT, revisad la Fase 0.1 y vaciad la caché con `sudo resolvectl flush-caches`.
 
-    Después de todo esto, reinicia las DNS que tiene tu servidor ubuntu ejecutando
-
-    ```bash
-    sudo resolvectl flush-caches
-    ```
-
-
-
-!!!tip "nslookup no instalado"
-
-    Si no teníamos `nslookup` instalado:
-
-    ```bash
-    sudo apt install -y dnsutils
-    ```
-
-    También podemos probar con:
-
-    ```bash
-    host DOMXXX.local
-    ```
-
-    o
-
-    ```bash
-    dig DOMXXX.local
-    ```
-
-
-### Sincronización de hora
-
-La autenticación Kerberos (que usa Active Directory) es extremadamente sensible a diferencias de hora. Si el reloj del servidor Linux y del Windows Server difieren en más de 5 minutos, la autenticación fallará.
-
-Instalamos el cliente NTP para sincronización de hora:
+### 2.3. Hora
 
 ```bash
-sudo apt install -y chrony
+date
+timedatectl | grep -E "synchronized|NTP service"
 ```
 
-Verificamos que el servicio está activo:
+Comparad con la hora del servidor que anotasteis en la Fase 0. Debe haber una diferencia de **segundos**.
 
-```bash
-sudo systemctl status chronyd
-```
+!!!tip "Si hay más de un minuto de diferencia"
 
-Verificamos la sincronización:
+    Hacemos que el servidor sincronice su hora con el controlador de dominio, igual que en el Desktop:
 
-```bash
-timedatectl
-```
+    ```bash
+    sudo mkdir -p /etc/systemd/timesyncd.conf.d
+    printf "[Time]\nNTP=192.168.100.1\n" | sudo tee /etc/systemd/timesyncd.conf.d/dominio.conf
+    sudo systemctl restart systemd-timesyncd
+    timedatectl timesync-status
+    ```
 
-Deberíamos ver:
+---
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/timedatectl.png){ width="80%"}
-  <figcaption>Verificación de la sincronización de reloj</figcaption>
-</figure>
-
-La línea clave es `System clock synchronized: yes`. Si muestra `no`, esperamos un minuto y volvemos a verificar.
-
-También podemos ejecutar el estado de la sincronización mediante el comando:
-
-```
-chronyc sources -v
-```
-
-Si no tenemos completamente el reloj sincronizado, pero estamos en hora, el sistema puede funcionar perfectamente.
-
-Opcionalmente, podemos configurar el servidor NTP para que use el Windows Server como fuente de hora añadiendo al fichero `/etc/chrony/chrony.conf` una línea con el texto server `192.168.100.1 iburst prefer trust`, pero con chrony configurado por defecto suele ser suficiente.
-
-
-## Instalación de software necesario
-
-Para unir Linux a Active Directory usando Winbind necesitamos varios paquetes que gestionan la autenticación, la comunicación con el AD y la integración con Samba.
-
-Actualizamos la lista de paquetes e instalamos todo lo necesario:
+## Fase 3. Instalar los paquetes
 
 ```bash
 sudo apt update
-sudo apt install -y samba winbind libnss-winbind libpam-winbind krb5-config
+sudo apt install -y winbind libnss-winbind krb5-user
 ```
 
-Durante la instalación de `krb5-config`, el sistema nos preguntará por el "Default Realm". Es muy importante introducir el nombre del dominio **en mayúsculas**: `DOMXXX.LOCAL`.
+Durante la instalación de `krb5-user` puede preguntar por el reino predeterminado (*Default Kerberos version 5 realm*): escribimos `DOMXXX.LOCAL` en mayúsculas. Si hace más preguntas (servidores Kerberos y servidor administrativo), respondemos `srvXXX.domxxx.local`. Según la versión, puede no preguntar nada.
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/krb5-config.png){ width="80%"}
-  <figcaption>Configuración del paquete krb5-config durante la instalación</figcaption>
-</figure>
+Qué hace cada paquete:
 
-Para el resto de preguntas que nos hará no es necesario introducir nada.
+- `winbind`: el servicio que consulta al dominio los usuarios y grupos.
+- `libnss-winbind`: hace que Linux pueda usar esos usuarios y grupos (en `id`, `ls`, `chgrp`...).
+- `krb5-user`: herramientas Kerberos (`kinit`, `klist`), para comprobar el peldaño 4.
 
-!!!note "Explicación de los paquetes principales"
+`samba` ya lo instalamos en el apartado anterior.
 
-    - `samba`: proporciona los servicios de compartición de archivos compatibles con Windows
-    - `winbind`: demonio que permite que Linux use usuarios y grupos de Active Directory
-    - `libnss-winbind` y `libpam-winbind`: integran Winbind con el sistema de autenticación de Linux
-    - `krb5-config`: configuración de Kerberos, el protocolo de autenticación que usa Active Directory
-
-La instalación puede tardar varios minutos. Al final, el sistema puede pedir que reiniciemos servicios para aplicar cambios, lo cual aceptamos.
-
-## Configuración del sistema de nombres
-
-Linux necesita saber dónde buscar información sobre usuarios y grupos. Por defecto, solo busca en los archivos locales (`/etc/passwd`, `/etc/group`), pero necesitamos que también consulte a Winbind para obtener usuarios del Active Directory.
-
-Editamos el archivo que controla este comportamiento:
+Ahora comprobamos que Linux consultará a Winbind los usuarios y grupos:
 
 ```bash
-sudo nano /etc/nsswitch.conf
+grep -E '^(passwd|group):' /etc/nsswitch.conf
 ```
 
-Modificamos las líneas de `passwd`, `group` y `shadow` para que incluyan `winbind`:
+!!!success "Resultado esperado"
 
-```text
-passwd:         files systemd winbind
-group:          files systemd winbind
-shadow:         files systemd
-gshadow:        files systemd
+    Las dos líneas terminan en `winbind`, por ejemplo:
 
-hosts:          files dns
-networks:       files
-```
+    ```
+    passwd:         files systemd winbind
+    group:          files systemd winbind
+    ```
 
-!!!note "Explicación del orden"
+!!!failure "Si no aparece `winbind`"
 
-    - `files`: primero busca en archivos locales (usuarios y grupos del sistema)
-    - `systemd`: después consulta usuarios dinámicos de systemd
-    - `winbind`: finalmente consulta el Active Directory a través de Winbind
+    Editad `/etc/nsswitch.conf` (`sudo nano /etc/nsswitch.conf`) y añadid ` winbind` **al final** de las líneas `passwd:` y `group:`. No toquéis el resto de líneas.
 
-    Este orden es importante: asegura que los usuarios del sistema local (como `root`) siempre funcionen, incluso si hay problemas con Active Directory.
+<!-- VERIFICAR (profesor): si en 26.04 libnss-winbind añade winbind a nsswitch.conf al instalarse -->
 
-## Configuración de Samba y Winbind
+---
 
-Ahora viene la parte más importante: configurar Samba y Winbind para que trabajen con nuestro Active Directory. Esta configuración es completa y permite tanto la autenticación de usuarios como la gestión de permisos de Windows en carpetas Linux.
+## Fase 4. Comprobar Kerberos
 
-Vamos a crear el fichero de configuración de samba desde cero, por lo cual vamos a renombrar el fichero de configuración por defecto, por si en un futuro nos hiciera falta_
-
-```
-sudo mv /etc/samba/smb.conf /etc/samba/smb.conf.bak
-
-```
-
-y ahora editamos el archivo principal de configuración de Samba, que estará vacío:
+Pedimos un ticket Kerberos con el administrador del dominio:
 
 ```bash
+kinit administrador@DOMXXX.LOCAL
+klist
+```
+
+!!!success "Resultado esperado"
+
+    `kinit` pide la contraseña y no muestra nada más. `klist` muestra un ticket para `krbtgt/DOMXXX.LOCAL@DOMXXX.LOCAL`.
+
+    <figure markdown="span" align="center">
+      ![](./imgs/server/comprobando-kerberos.png){ width="70%" }
+      <figcaption>Comprobamos kerberos</figcaption>
+    </figure>
+
+
+
+!!!failure "Si `kinit` falla"
+
+    - `Clock skew too great`: hora (Fase 2.3).
+    - `Cannot find KDC for realm`: reino mal escrito o DNS (Fase 2.2).
+    - `Preauthentication failed`: contraseña incorrecta.
+
+Borramos el ticket, que ya no necesitamos:
+
+```bash
+kdestroy
+```
+
+### 4.1. Instantánea
+
+Apagamos (`sudo poweroff`) y creamos la instantánea `06-pre-dominio`. Si la unión al dominio sale mal, volveremos aquí.
+
+---
+
+## Fase 5. Configurar Samba como miembro del dominio
+
+Hasta ahora Samba funcionaba como servidor independiente. Vamos a sustituir su configuración por la de **miembro del dominio**. Guardamos la del apartado anterior, por si queremos consultarla:
+
+```bash
+sudo mv /etc/samba/smb.conf /etc/samba/smb.conf.local
 sudo nano /etc/samba/smb.conf
 ```
 
-Escribimos el siguiente contenido en el fichero. 
+El fichero estará vacío. Escribimos esta configuración completa, sustituyendo `DOMXXX` por el nombre de vuestro dominio:
 
 ```ini
 [global]
    workgroup = DOMXXX
    realm = DOMXXX.LOCAL
    security = ADS
-   
-   # Configuración de Winbind y mapeo de IDs
+
+   # Traducción de usuarios y grupos del dominio a identificadores de Linux
    idmap config * : backend = tdb
    idmap config * : range = 3000-7999
    idmap config DOMXXX : backend = rid
    idmap config DOMXXX : range = 10000-999999
-   template shell = /bin/bash
-   template homedir = /home/%U 
 
-   # Configuración de Winbind y Enumeración
+   # Usuarios del dominio sin el prefijo DOMXXX\
    winbind use default domain = yes
-   winbind enum users = yes
-   winbind enum groups = yes
    winbind refresh tickets = yes
-   
-   # Logging y Red
-   log file = /var/log/samba/log.%m
-   max log size = 1000
-   interfaces = lo 192.168.100.0/24
-   bind interfaces only = yes
-   password server = 192.168.100.1
 
-   # Soporte ACLs de Windows
-   vfs objects = acl_xattr
-   map acl inherit = yes
-   store dos attributes = yes
+   # Los usuarios del dominio no inician sesión en el servidor
+   template shell = /usr/sbin/nologin
+
+[gestion]
+   comment = Departamento de gestión
+   path = /srv/empresa/gestion
+   read only = no
+   valid users = @gGestion
+   create mask = 0660
+   directory mask = 2770
+
+[taller]
+   comment = Departamento de taller
+   path = /srv/empresa/taller
+   read only = no
+   valid users = @gTaller
+   create mask = 0660
+   directory mask = 2770
+
+[comun]
+   comment = Documentos comunes de ISCASOX
+   path = /srv/empresa/comun
+   read only = no
+   valid users = @"usuarios del dominio"
+   create mask = 0660
+   directory mask = 2770
 ```
 
-**IMPORTANTE**: Sustituimos todas las ocurrencias de `DOMXXX` por el nombre real de nuestro dominio.
+!!!note "Qué ha cambiado respecto al apartado anterior"
 
-!!!note "Explicación de las secciones principales:"
+    **Sección `[global]`**:
 
-    **Identificación del dominio**:
+    - `workgroup`: nombre corto (NetBIOS) del dominio.
+    - `realm`: nombre del dominio en mayúsculas.
+    - `security = ADS`: los usuarios se autentican contra el Active Directory.
+    - `idmap config`: Linux identifica a usuarios y grupos con números (UID y GID) y el dominio con SID. Estas líneas indican cómo se traduce uno en otro. El método `rid` calcula el número a partir del SID, así que **un mismo usuario tendrá siempre el mismo UID**.
+    - `winbind use default domain = yes`: podemos escribir `jbroto` en lugar de `DOMXXX\jbroto`.
+    - `winbind refresh tickets = yes`: renueva los tickets Kerberos.
 
-    - `workgroup`: nombre NetBIOS del dominio (la parte antes del `.local`)
-    - `realm`: nombre completo del dominio en mayúsculas
-    - `security = ADS`: usar Active Directory Security
+    **Recursos**: son los mismos. Solo cambia `valid users`, que ahora usa grupos del dominio. Como `usuarios del dominio` tiene espacios, va entre comillas.
 
-    **Mapeo de identificadores**: Las líneas `idmap` son cruciales. Active Directory identifica usuarios con SIDs (Security Identifiers), mientras que Linux usa UIDs y GIDs numéricos. Esta configuración establece cómo se traducen:
+!!!note "Lo que hemos quitado de la versión anterior de estos apuntes"
 
-    - `idmap config *`: configuración por defecto para dominios desconocidos (rango 3000-7999)
-    - `idmap config DOMXXX`: configuración específica para nuestro dominio usando el método RID (rango 10000-999999)
+    `winbind enum users` y `winbind enum groups` hacen que el servidor descargue la lista completa de usuarios y grupos del dominio. No son necesarias para dar acceso y el propio Samba desaconseja activarlas, porque ralentizan el servidor. Tampoco usamos `password server` ni `bind interfaces only`.
 
-    **Configuración de Winbind**:
-
-    - `winbind use default domain = yes`: permite usar nombres cortos (solo `usuario` en lugar de `DOMXXX\usuario`)
-    - `winbind enum users/groups = yes`: permite listar todos los usuarios y grupos del dominio (muy importante para que funcione `getent`)
-    - `winbind refresh tickets = yes`: mantiene los tickets de Kerberos actualizados
-
-    **Soporte de ACLs de Windows**: Esta parte permite que los permisos de Windows se guarden correctamente en Linux:
-
-    - `vfs objects = acl_xattr`: habilita el almacenamiento de ACLs extendidas
-    - `map acl inherit = yes`: respeta la herencia de permisos de Windows
-    - `store dos attributes = yes`: guarda atributos especiales de Windows (oculto, sistema, etc.)
-
-Finalmente, Verificamos que la configuración es correcta:
+Comprobamos la sintaxis:
 
 ```bash
 testparm -s
 ```
 
-Si hay errores de sintaxis o de cualquier tipo, este comando nos lo dirá y los debemos corregir.
+!!!success "Resultado esperado"
 
-Cuando todo sea correctos nos dirá `Loaded services file OK.`
+    `Loaded services file OK.`, con el rol `ROLE_DOMAIN_MEMBER` y los tres recursos.
+
+---
+
+## Fase 6. Unir el servidor al dominio
+
+```bash
+sudo net ads join -U administrador
+```
+
+Nos pide la contraseña del administrador del dominio.
 
 <figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/testparm-s.png){ width="80%"}
-  <figcaption>testparm. Verificando fichero smb.conf</figcaption>
+  ![](./imgs/server/ad-net-ads-join.png){ width="80%" }
+  <figcaption>Unión del servidor Linux al dominio</figcaption>
 </figure>
 
-Puede darse el caso que tengamos algún `WARNING`, de hecho en la configuración planteada tenemos información redundante y tendremos un `WARNING`, pero seguiremos sin problemas. 
+!!!success "Resultado esperado"
 
-Si no hay errores, recargamos la configuración de Samba:
+    Un mensaje del tipo `Joined 'SRVSERGIO-LNX' to dns domain 'domxxx.local'`.
 
-```bash
-sudo smbcontrol all reload-config
-```
+<!-- VERIFICAR (profesor): si net ads join muestra algún aviso de actualización DNS ("DNS update failed") y si, aun así, se crea el registro A de srvsergio-lnx en el DNS -->
 
-O reiniciamos los servicios:
+!!!failure "Si la unión falla"
 
-```bash
-sudo systemctl restart smbd nmbd
-```
+    **No repitáis el comando varias veces.** Leed el error completo:
 
-## Unión al dominio
+    - `Message stream modified`: es el mismo error que puede aparecer en el Desktop con Windows Server 2025. Seguid la solución alternativa de la sección de resolución de problemas del apartado de Ubuntu Desktop y Active Directory, cambiando `PCXXX-UBUNTU` por `SRVSERGIO-LNX`.
+    - Errores de DNS o de KDC: volved a la Fase 2.
+    - Contraseña o permisos: comprobad el usuario y que no existe ya el equipo en **Computers** (Fase 0.4).
 
-Con toda la configuración preparada, procedemos a unir el servidor Linux al dominio Active Directory.
+    Si no lo conseguís, restaurad `06-pre-dominio`.
 
-Ejecutamos el comando de unión al dominio:
+Arrancamos Winbind y reiniciamos Samba, y los dejamos habilitados para que arranquen siempre:
 
 ```bash
-sudo net ads join -U Administrador
+sudo systemctl enable --now winbind
+sudo systemctl restart smbd winbind
 ```
 
-!!! note "Explicación del comando:"
-
-    - `net ads join`: comando de Samba para unirse a un dominio Active Directory
-    - `-U Administrador`: especifica el usuario con permisos para unir equipos al dominio
-
-El sistema nos pedirá la contraseña del usuario Administrador del dominio Windows. La introducimos (no se mostrará mientras escribimos) y pulsamos Enter.
-
-Si todo va bien, veremos un mensaje confirmando que nos hemos unido al dominio correctamente: `Joined 'UBUNTUSERVER' to dns domain 'DOMXXX.local'`.
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/net-ads-join.png){ width="80%"}
-  <figcaption>Unión al dominio.</figcaption>
-</figure>
-
-En la captura vemos algún error de DNS, pero no es critico y podemos seguir con el proceso. 
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/usuarios-equipos-ad.png){ width="80%"}
-  <figcaption>Verificación de unión al dominio desde Windows Server.</figcaption>
-</figure>
-
-También podemos revisar que el equipo se ha unido al dominio mediante la consola de **Uusuarios y equipos de Active Directory** en nuestro Windows server:
-
-
-Ahora necesitamos reiniciar y habilitar los servicios de Winbind y Samba para que la configuración tenga efecto:
-
-```bash
-sudo systemctl restart winbind smbd nmbd
-sudo systemctl enable winbind smbd nmbd
-```
-
-El comando `enable` asegura que estos servicios se inicien automáticamente al arrancar el servidor.
-
-## Verificación de la integración
-
-Es fundamental verificar que la integración con Active Directory funciona correctamente antes de continuar. Vamos a realizar varias pruebas.
-
-### Verificar la unión al dominio
-
-Comprobamos que la unión al dominio es válida:
+Comprobamos la unión:
 
 ```bash
 sudo net ads testjoin
-```
-
-Debe responder: `Join is OK`
-
-Verificamos la comunicación con el controlador de dominio:
-
-```bash
 sudo wbinfo -t
 ```
 
-Debe responder: `checking the trust secret ... succeeded`
+!!!success "Resultado esperado"
+
+    - `net ads testjoin`: `Join is OK`.
+    - `wbinfo -t`: `checking the trust secret ... succeeded`.
+
+Comprobamos también desde el **Windows Server**: en **Usuarios y equipos de Active Directory**, contenedor **Computers**, debe aparecer `SRVSERGIO-LNX`.
+
+---
+
+## Fase 7. Comprobar la identidad de los usuarios del dominio
+
+```bash
+wbinfo -u | head
+wbinfo -g | head
+id jbroto
+getent group gGestion
+```
+
+!!!success "Resultado esperado"
+
+    - `wbinfo -u` y `wbinfo -g` listan usuarios y grupos del dominio.
+    - `id jbroto` muestra un UID a partir de 10000 y, entre sus grupos, `ggestion` y `usuarios del dominio`.
+    - `getent group gGestion` devuelve una línea con el grupo y un GID a partir de 10000.
+
+    <figure markdown="span" align="center">
+    ![](./imgs/server/comprobar-identidad-ad.png){ width="80%" }
+    <figcaption>Comprobar identidad de usuarios</figcaption>
+    </figure>
+
+
+!!!failure "Si no coincide"
+
+    - `wbinfo -u` falla: Winbind no está arrancado o la unión no es correcta. Revisad `sudo systemctl status winbind` y repetid las comprobaciones de la Fase 6.
+    - `wbinfo` funciona pero `id jbroto` dice *no such user*: falta `winbind` en `/etc/nsswitch.conf` (Fase 3).
+    - `id jbroto` muestra un UID bajo (1001...) o no muestra grupos del dominio: existe un usuario local con ese nombre. Borradlo con `sudo userdel jbroto`.
+
+---
+
+## Fase 8. Los recursos con grupos del dominio
+
+Las carpetas siguen teniendo como grupo el número de los grupos locales que borramos. Les asignamos los grupos del dominio:
+
+```bash
+sudo chgrp -R gGestion /srv/empresa/gestion
+sudo chgrp -R gTaller /srv/empresa/taller
+sudo chgrp -R "usuarios del dominio" /srv/empresa/comun
+ls -l /srv/empresa/
+```
+
+!!!success "Resultado esperado"
+
+    Cada carpeta muestra su grupo del dominio y los permisos `drwxrws---` del apartado anterior (no hace falta repetir el `chmod`).
+
+Probamos primero desde el propio servidor, como en el apartado anterior. Ahora la contraseña es **la del dominio**:
+
+```bash
+smbclient //localhost/gestion -U jbroto -c 'mkdir prueba-dominio; ls'
+smbclient //localhost/gestion -U mmompo -c 'ls'
+```
+
+!!!success "Resultado esperado"
+
+    `jbroto` crea la carpeta `prueba-dominio`; `mmompo` recibe `NT_STATUS_ACCESS_DENIED`.
+
+**Desde Windows.** En un Windows 11 **unido al dominio**, iniciamos sesión como `jbroto` y abrimos en el Explorador:
+
+```
+\\srvsergio-lnx
+```
+
+<!-- CAPTURA: Explorador de Windows, sesión de jbroto del dominio, en \\srvsergio-lnx, con los recursos comun, gestion y taller y dentro de gestion la carpeta prueba-dominio -->
+!!!warning "PENDIENTE (profesor): captura `ad-windows-recursos.png`"
+
+    Falta hacer esta captura y guardarla en `imgs/server/`. Borrad este aviso al ponerla.
 
 <figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/net-ads-testjoin.png){ width="80%"}
-  <figcaption>Verificación de unión al dominio desde Ubuntu Server.</figcaption>
+  ![](./imgs/server/ad-windows-recursos.png){ width="80%" }
+  <figcaption>Recursos del servidor Linux con un usuario del dominio</figcaption>
 </figure>
 
-Estos dos comandos confirman que el servidor está correctamente unido al dominio y puede comunicarse con él.
+!!!success "Resultado esperado"
 
+    - **No pide credenciales**: Windows usa las de la sesión de `jbroto`.
+    - `jbroto` entra y escribe en `gestion` y en `comun`.
+    - `jbroto` no puede entrar en `taller`.
+    - Cerrando sesión y entrando como `mmompo`, ocurre lo contrario.
 
-### Verificar usuarios y grupos del dominio
+!!!failure "Si Windows pide credenciales o no encuentra el servidor"
 
-Ahora probamos que el sistema puede ver usuarios del Active Directory. Intentamos obtener información del usuario Administrador:
+    - **No encuentra `\\srvsergio-lnx`**: el nombre no está en el DNS. Probad con `\\192.168.100.10`. Si así funciona, cread en el DNS del Windows Server un registro **A** `srvsergio-lnx` → `192.168.100.10`.
+    - **Pide credenciales**: el usuario no está en el grupo correcto, o Windows recuerda una conexión anterior con un usuario local. Ejecutad `net use * /delete /y` en Windows, o cerrad sesión y volved a entrar.
 
-```bash
-id Administrador
-```
+### Instantánea
 
-Deberíamos ver información del usuario incluyendo su UID, GID y los grupos a los que pertenece. Algo similar a:
+Apagamos (`sudo poweroff`) y creamos la instantánea `07-en-dominio`, con la descripción `srvsergio-lnx en el dominio, recursos con gGestion, gTaller y usuarios del dominio`.
 
-```
-uid=10500(Administrador) gid=10513(domain users) grupos=10513(domain users),10512(domain admins)
-```
+---
 
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/id-usuarios.png){ width="80%"}
-  <figcaption>Verificación de unión al dominio. Comprobando usuarios.</figcaption>
-</figure>
+## Resolución de problemas
 
+| Síntoma | Peldaño | Qué hacer |
+|---------|---------|-----------|
+| El dominio se resuelve a `10.0.2.15` | DNS | Fase 0.1 en el Windows Server; `sudo resolvectl flush-caches` |
+| `kinit`: *Clock skew too great* | Hora | Fase 2.3 |
+| `kinit`: *Cannot find KDC for realm* | DNS / reino | Reino en mayúsculas; un único DNS |
+| `net ads join`: *Message stream modified* | Unión | Solución alternativa del apartado del Desktop |
+| `wbinfo -t` falla | Unión | `sudo systemctl restart winbind`; si sigue, restaurar `06-pre-dominio` |
+| `id jbroto` no encuentra el usuario | Identidad | `winbind` en `/etc/nsswitch.conf` |
+| `smbclient` con `jbroto`: *NT_STATUS_LOGON_FAILURE* | Identidad | Contraseña del dominio; `sudo systemctl status winbind` |
+| `jbroto` entra pero no puede escribir | Permisos | `ls -l /srv/empresa/` (grupo y `drwxrws---`) |
 
-
-Listamos todos los usuarios del dominio:
-
-```bash
-getent passwd | grep -i DOMXXX
-```
-
-Deberíamos ver una lista de todos los usuarios del Active Directory. Si no aparece ninguno, es probable que la configuración de enumeración (`winbind enum users = yes`) no esté activa o que haya algún problema de comunicación.
-
-De forma similar, listamos los grupos:
-
-```bash
-getent group | grep -i DOMXXX
-```
-
-Si estos comandos funcionan correctamente, significa que la integración básica está completa y el sistema puede consultar usuarios y grupos del dominio.
-
-## Configuración de recursos compartidos
-
-Una vez que tenemos la integración funcionando, podemos crear recursos compartidos que usen la autenticación del dominio y respeten los permisos de Active Directory.
-
-### Crear el directorio para compartir
-
-Vamos a crear una carpeta compartida para el departamento de Informática. Primero creamos el directorio:
+## Qué copiar cuando pidáis ayuda
 
 ```bash
-sudo mkdir -p /srv/samba/informatica
+hostname -f
+ip -4 -br addr
+resolvectl dns
+date
+sudo net ads testjoin
+wbinfo -t
+id jbroto
+testparm -s 2>/dev/null | head -20
+sudo journalctl -u winbind -u smbd -n 40 --no-pager
 ```
 
-Usamos `/srv/samba/` como ubicación estándar para recursos compartidos de Samba en Linux.
+Indicad también **en qué fase estáis** y **qué comando falló**, copiando el mensaje de error completo.
 
-### Configurar permisos del sistema de archivos
+---
 
-Para que Samba pueda gestionar correctamente los permisos de Windows, debemos preparar el sistema de archivos Linux con una configuración específica.
+## Ampliación: gestionar los permisos desde Windows
 
-Asignamos el grupo del dominio como propietario:
+<!-- VERIFICAR (profesor): esta ampliación no está probada en nuestro entorno. Probar en VM limpia (desde 07-en-dominio) antes de dejarla en los apuntes o quitarla. -->
 
-```bash
-sudo chgrp "gInformatica" /srv/samba/informatica
-```
-
-Establecemos permisos con el bit SGID (Set Group ID):
-
-```bash
-sudo chmod 2775 /srv/samba/informatica
-```
-
-!!! note "Explicacion del comando"
-    El `2` al principio activa el bit SGID, que hace que cualquier archivo o carpeta creado dentro herede automáticamente el grupo propietario (`gInformatica`). Los permisos `775` significan:
-
-    - Propietario (root): lectura, escritura y ejecución (7)
-    - Grupo (gInformatica): lectura, escritura y ejecución (7)
-    - Otros: lectura y ejecución (5)
-
-Configuramos las ACLs de POSIX para permitir que Samba gestione las ACLs de Windows. Esto no es obligatorio, pero nos permitirá **gestionar los permisos desde el servidor Windows**. Sin esta configuración los permisos los establecemos únicamente desde el servidor Ubuntu y no podremso cambiar los permisos de los diferentes archivos o carpetas que contegna. 
-
-Primero instalaremos el paquete `acl` que nos permitirá realizar estos ajustes.
-
-Así pues ejecutamos:
-
-```bash
-sudo apt install acl
-sudo setfacl -m g:"gInformatica":rwx /srv/samba/informatica
-sudo setfacl -d -m g:"gInformatica":rwx /srv/samba/informatica
-```
-!!! note "Explicacion de los comandos"
-    El primer comando establece los permisos actuales. El segundo (`-d`) establece permisos por defecto que se aplicarán automáticamente a cualquier archivo o carpeta creado dentro.
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/samba-informatica.png){ width="80%"}
-  <figcaption>Creaendo carpeta para compartir</figcaption>
-</figure>
-
-
-### Configurar el recurso compartido en Samba
-
-Editamos nuevamente la configuración de Samba:
-
-```bash
-sudo nano /etc/samba/smb.conf
-```
-
-Al final del archivo, añadimos la definición del recurso compartido:
-
-```ini
-[Informatica]
-   comment = Carpeta de equipo gestionada desde Active Directory
-   path = /srv/samba/informatica
-   browseable = yes
-   read only = no
-   guest ok = no
-   
-   # Restricción de acceso a nivel de protocolo
-   valid users = @gInformatica
-   
-   # Herencia de permisos NTFS
-   vfs objects = acl_xattr
-   map acl inherit = yes
-   store dos attributes = yes
-   
-   # Máscaras de creación para asegurar compatibilidad
-   create mask = 0664
-   directory mask = 0775
-```
-
-!!! note "Explicación de las directivas:"
-
-    - `comment`: descripción que verán los usuarios al explorar recursos compartidos
-    - `path`: ruta física en el sistema de archivos Linux
-    - `browseable = yes`: el recurso aparecerá al explorar el servidor
-    - `read only = no`: permite escritura (si no, sería de solo lectura)
-    - `guest ok = no`: requiere autenticación, no permite acceso anónimo
-    - `valid users = @gInformatica`: solo usuarios del grupo gInformatica pueden acceder (el `@` indica que es un grupo)
-    - `vfs objects`, `map acl inherit`, `store dos attributes`: permiten la gestión completa de ACLs de Windows
-    - `create mask` y `directory mask`: permisos por defecto para archivos y carpetas creados
-
-Verificamos que la configuración es correcta:
-
-```bash
-testparm -s
-```
-
-Si no hay errores, recargamos la configuración de Samba:
-
-```bash
-sudo smbcontrol all reload-config
-```
-
-O reiniciamos los servicios:
-
-```bash
-sudo systemctl restart smbd nmbd
-```
-
-## Acceso desde Windows
-
-Llega el momento de la verdad: probar que todo funciona desde un cliente Windows.
-
-Desde un equipo Windows **unido al dominio**, iniciamos sesión con un usuario del dominio que pertenezca al grupo `gInformatica`.
-
-Abrimos el Explorador de archivos y en la barra de direcciones escribimos:
-
-```
-\\192.168.100.10
-```
-
-o usando el nombre del servidor:
-
-```
-\\ubuntuserver
-```
-
-Deberíamos ver el recurso compartido **Informatica**. Hacemos doble clic para acceder.
-
-Si todo está correctamente configurado:
-
-- No pedirá credenciales (usa automáticamente las del usuario actual del dominio)
-- Podemos crear archivos y carpetas
-- Los archivos creados pertenecerán al usuario del dominio que los creó
-
-### Gestión de permisos desde Windows
-
-Una de las grandes ventajas de usar Winbind con esta configuración es que podemos gestionar permisos directamente desde Windows, usando la interfaz gráfica que ya conocemos.
-
-
-Dentro del recurso compartido, creamos una carpeta de prueba. Hacemos clic derecho sobre ella y seleccionamos **Propiedades**. Vamos a la pestaña **Seguridad**.
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/carpeta-compartida-windows.png){ width="98%"}
-  <figcaption>Carpeta compartida y sus permisos</figcaption>
-</figure>
-
-
-Aquí veremos los permisos actuales. Podemos hacer clic en **Editar** o **Opciones avanzadas** para modificarlos.
-
-Ahora podemos:
-
-- Añadir usuarios específicos del Active Directory
-- Asignarles permisos de lectura, escritura, control total, etc.
-- Configurar herencia de permisos
-- Todo tal como lo haríamos en un servidor Windows
-
-Los cambios que hagamos aquí se guardarán como ACLs extendidas en el sistema de archivos Linux, y Samba las respetará completamente.
-
-## Verificaciones finales desde el servidor
-
-Para verificar que los permisos se están guardando correctamente, podemos consultar las ACLs desde el servidor Linux:
-
-```bash
-getfacl /srv/samba/informatica
-```
-
-Deberíamos ver las ACLs de POSIX que configuramos, incluyendo las entradas por defecto para el grupo gInformatica.
-
-<figure markdown="span" align="center">
-  ![Image title](./imgs/ubuntu/getfacl.png){ width="98%"}
-  <figcaption>Carpeta compartida y sus permisos</figcaption>
-</figure>
-
-
-Si creamos archivos desde Windows y después listamos el contenido desde Linux:
-
-```bash
-ls -l /srv/samba/informatica
-```
-
-Veremos que los archivos pertenecen a los usuarios del dominio que los crearon.
-
-También podemos verificar que el grupo del dominio está correctamente visible:
-
-```bash
-getent group gInformatica
-```
-
-Debe mostrar el GID y los miembros del grupo del Active Directory.
-
-## Solución de problemas comunes
-
-Si algo no funciona como esperamos, aquí hay algunas verificaciones y soluciones:
-
-**No puedo acceder al recurso desde Windows**:
-
-- Verificar que el firewall de Ubuntu permite conexiones Samba: `sudo ufw allow samba`
-- Comprobar que los servicios están activos: `sudo systemctl status smbd nmbd winbind`
-- Verificar los logs de Samba: `sudo tail -f /var/log/samba/log.smbd`
-
-**Los comandos `getent` no muestran usuarios del dominio**:
-
-- Verificar que `winbind enum users = yes` está en `smb.conf`
-- Reiniciar Winbind: `sudo systemctl restart winbind`
-- Comprobar la comunicación con el DC: `sudo wbinfo -t`
-
-**No puedo gestionar permisos desde Windows**:
-
-- Verificar que las ACLs están habilitadas: `sudo tune2fs -l /dev/sda1 | grep acl`
-- Asegurar que los permisos del sistema de archivos son correctos (2775 con SGID)
-- Revisar que `vfs objects = acl_xattr` está en la configuración del recurso
-
-**Errores de autenticación Kerberos**:
-
-- Verificar sincronización de hora: `timedatectl`
-- Si hay diferencia de más de 5 minutos, la autenticación Kerberos fallará
-- Instalar y configurar un cliente NTP: `sudo apt install chrony`
-
-Con esta configuración completa, tenemos un servidor Linux totalmente integrado con Active Directory, capaz de autenticar usuarios del dominio y gestionar permisos de forma nativa desde Windows. Esta es una configuración profesional que encontraríamos en entornos empresariales reales con infraestructuras híbridas.
+En esta práctica los permisos se gestionan **desde Linux** (`chgrp`, `chmod`). Samba también permite que se gestionen desde la pestaña **Seguridad** de Windows, guardando las ACL de Windows en el sistema de archivos de Linux. Requiere, entre otras cosas, el módulo `vfs objects = acl_xattr` en los recursos y conceder a los administradores del dominio el privilegio `SeDiskOperatorPrivilege` (`net rpc rights grant`). Es una configuración más delicada y no mezcla bien con los permisos que hemos puesto desde Linux, por lo que la dejamos como ampliación.

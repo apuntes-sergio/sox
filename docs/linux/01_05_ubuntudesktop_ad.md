@@ -96,6 +96,8 @@ Sustituid los valores `XXX` por los de vuestro entorno en todos los comandos:
     - Kerberos --> mayúsculas
     - DNS --> minúsculas
 
+    Además, **SSSD muestra los usuarios con el reino en mayúsculas**: por ejemplo, `whoami` devuelve `usuario@DOMXXX.LOCAL` y la carpeta personal es `/home/usuario@DOMXXX.LOCAL`, aunque al iniciar sesión se pueda escribir el dominio en minúsculas.
+
 !!!note "Idioma del servidor"
 
     Los nombres de los grupos integrados dependen del idioma de Windows Server. En un servidor en español el grupo de todos los usuarios se llama `usuarios del dominio`; en uno en inglés, `domain users`. Usad los nombres que veáis en vuestro servidor.
@@ -111,8 +113,8 @@ Antes de tocar el equipo Ubuntu, comprobamos que el servidor está listo. Todo e
 **0.2. El DNS del servidor tiene un reenviador a Internet**. Como el equipo Ubuntu usará solo el DNS del servidor, es éste quien debe resolver los nombres de Internet (necesitaremos Internet para instalar paquetes). Se configuró en el apartado de red; si no lo hicisteis, en el Administrador de DNS: clic derecho sobre el servidor → Propiedades → **Reenviadores** → `1.1.1.1`.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/dns-reenviadores.png){ width="80%" }
-  <figcaption>Configuracíón de reenviadores del controlador de dominio</figcaption>
+  ![](./imgs/desktop/dns-reenviadores.png){ width="80%" }
+  <figcaption>Configuración de reenviadores del controlador de dominio</figcaption>
 </figure>
 
 
@@ -340,7 +342,7 @@ klist
 
 <!-- CAPTURA: terminal con kinit y klist mostrando el ticket krbtgt/DOMXXX.LOCAL@DOMXXX.LOCAL -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-klist.png){ width="80%" }
+  ![](./imgs/desktop/ad-klist.png){ width="80%" }
   <figcaption>Ticket Kerberos obtenido para el Administrador del dominio</figcaption>
 </figure>
 
@@ -427,7 +429,7 @@ realm list
 
 <!-- CAPTURA: terminal con realm join terminando en "Successfully enrolled machine in realm" y la salida de realm list -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-realm-join.png){ width="80%" }
+  ![](./imgs/desktop/ad-realm-join.png){ width="80%" }
   <figcaption>Unión al dominio y estado del equipo</figcaption>
 </figure>
 
@@ -435,7 +437,7 @@ Comprobamos también desde el **servidor**: en Usuarios y equipos de Active Dire
 
 <!-- CAPTURA: Usuarios y equipos de Active Directory, contenedor Computers, con el objeto PCXXX-UBUNTU creado -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-computers-ubuntu.png){ width="80%" }
+  ![](./imgs/desktop/ad-computers-ubuntu.png){ width="80%" }
   <figcaption>Cuenta de equipo creada en Active Directory</figcaption>
 </figure>
 
@@ -469,7 +471,7 @@ Repetid `id` con el otro usuario de prueba del dominio.
 
 <!-- CAPTURA: terminal con la salida de id administrador@domxxx.local y getent passwd -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-id.png){ width="80%" }
+  ![](./imgs/desktop/ad-id.png){ width="80%" }
   <figcaption>Identidad de un usuario del dominio resuelta por SSSD</figcaption>
 </figure>
 
@@ -544,7 +546,7 @@ su - administrador@domxxx.local
 !!!success "Resultado esperado"
 
     - Pide la contraseña del dominio.
-    - Crea la carpeta `/home/administrador@domxxx.local`.
+    - Crea la carpeta `/home/administrador@DOMXXX.LOCAL`.
     - Entráis con el prompt del usuario del dominio.
 
 Comprobad dónde estáis y salid:
@@ -558,7 +560,7 @@ exit
 **Repetid la prueba con el otro usuario del dominio**, el que no es administrador. Es importante: queremos comprobar que funciona para cualquier usuario, no solo para el administrador.
 
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-login-terminal.png){ width="80%" }
+  ![](./imgs/desktop/ad-login-terminal.png){ width="80%" }
   <figcaption>Inicio de sesión con un usuario del dominio</figcaption>
 </figure>
 
@@ -585,7 +587,7 @@ Cuando aparezca la pantalla de inicio de sesión:
 
 <!-- CAPTURA: pantalla de inicio de sesión de Ubuntu con la opción "¿No está en la lista?" y el usuario del dominio escrito -->
 <figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-login-grafico.png){ width="80%" }
+  ![](./imgs/desktop/ad-login-grafico.png){ width="80%" }
   <figcaption>Inicio de sesión gráfico con un usuario del dominio</figcaption>
 </figure>
 
@@ -600,8 +602,8 @@ id
 !!!success "Resultado esperado"
 
     - Entráis al escritorio con el usuario del dominio.
-    - `whoami` devuelve `usuario@domxxx.local`.
-    - `pwd` devuelve `/home/usuario@domxxx.local`.
+    - `whoami` devuelve `usuario@DOMXXX.LOCAL`.
+    - `pwd` devuelve `/home/usuario@DOMXXX.LOCAL`.
 
 Cerrad la sesión y **repetid con el otro usuario del dominio**.
 
@@ -639,11 +641,6 @@ Cuando funcione con dos usuarios distintos, cread la tercera instantánea: **Má
 
     Esta directiva existe por seguridad. En el laboratorio podemos desactivarla para poder practicar, pero en un entorno real habría que valorar el riesgo.
 
-<!-- CAPTURA: Editor de administración de directivas de grupo con la opción "Controlador de dominio: Denegar la configuración de la contraseña predeterminada de la cuenta de equipo" en Deshabilitada -->
-<figure markdown="span" align="center">
-  ![](./imgs/ubuntu/desktop/ad-gpo-directiva.png){ width="80%" }
-  <figcaption>Directiva de seguridad del controlador de dominio</figcaption>
-</figure>
 
 ### Errores de identidad e inicio de sesión
 
