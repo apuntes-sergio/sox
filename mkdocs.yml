@@ -121,28 +121,28 @@ nav:
     - ad/05_12_actualizacion_despliegue.md
     - ad/05_13_servidor_web_iis.md
 
-  - UD07 Instalación de sistemas operativos libres:
-    - linux/01_01_introduccion.md
-    - linux/01_02_ubuntudesktop.md
-    - linux/01_03_ubuntudesktop_red.md
-    - linux/01_04_ubuntudesktop_varios.md
-    - linux/01_05_ubuntudesktop_ad.md
+  # - UD07 Instalación de sistemas operativos libres:
+  #   - linux/01_01_introduccion.md
+  #   - linux/01_02_ubuntudesktop.md
+  #   - linux/01_03_ubuntudesktop_red.md
+  #   - linux/01_04_ubuntudesktop_varios.md
+  #   - linux/01_05_ubuntudesktop_ad.md
 
-  - UD08 Linux Server e integración básica con Windows:
-    - linux/02_01_instalacion_ubuntu_server.md
-    - linux/02_02_configuracion_red_netplan.md
-    - linux/02_03_gestion_almacenamiento_linux.md
-    - linux/02_04_gestion_almacenamiento_lvm.md
-    - linux/02_05_instalacion_configuracion_samba.md
-    - linux/02_06_integracion_active_directory.md
-    - linux/02_07_copias_seguridad.md
-    - linux/02_08_programar_tareas.md
-    - linux/02_09_mantenimiento_logs.md
+  # - UD08 Linux Server e integración básica con Windows:
+  #   - linux/02_01_instalacion_ubuntu_server.md
+  #   - linux/02_02_configuracion_red_netplan.md
+  #   - linux/02_03_gestion_almacenamiento_linux.md
+  #   - linux/02_04_gestion_almacenamiento_lvm.md
+  #   - linux/02_05_instalacion_configuracion_samba.md
+  #   - linux/02_06_integracion_active_directory.md
+  #   - linux/02_07_copias_seguridad.md
+  #   - linux/02_08_programar_tareas.md
+  #   - linux/02_09_mantenimiento_logs.md
 
-  - UD09 Script de administración en Linux:
-    - linux/03_01_introduccion_scripts.md
-    - linux/03_02_condicionales.md
-    - linux/03_03_bucles.md
-    - linux/03_04_backups_tar.md
-    - linux/03_05_rsync_cron.md
-    - linux/03_06_logs_grep.md
+  # - UD09 Script de administración en Linux:
+  #   - linux/03_01_introduccion_scripts.md
+  #   - linux/03_02_condicionales.md
+  #   - linux/03_03_bucles.md
+  #   - linux/03_04_backups_tar.md
+  #   - linux/03_05_rsync_cron.md
+  #   - linux/03_06_logs_grep.md
